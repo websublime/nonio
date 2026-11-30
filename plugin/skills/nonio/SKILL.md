@@ -41,7 +41,7 @@ inside the npm package).
    with what the machine already uses (a version manager, Homebrew, winget). Do it only if the person agrees, and
    avoid anything that asks for an administrator password.
 2. Run `npx -y @websublime/nonio@0.1.0 --version`. The first run downloads the package, and an agent may give up
-   waiting for a slow first start. If it prints `nonio 0.0.1`, tell the person to restart nonio's MCP server in their
+   waiting for a slow first start. If it prints `nonio` and a version, tell the person to restart nonio's MCP server in their
    agent (or reload the window), then ask again.
 3. If it fails with `E404`, `E401` or `E403` for `@websublime/nonio`, npm can't reach the registry that holds nonio.
    Inside a company that is usually the internal registry: the person's npm configuration needs a line such as

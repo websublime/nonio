@@ -47,11 +47,18 @@ server's port (default 4317). `NONIO_HOST` forces a host profile (`claude-code`,
 ## Plugin
 
 `plugin/` is nonio as an [Agent Plugin](https://agent-plugins.org/) (spec 1.0.0, D04): `plugin.json`, `mcp.json` and
-the `nonio` skill, plus `.cursor-plugin/plugin.json` for Cursor. `mcp.json` starts the server with
-`npx -y @websublime/nonio@<version> mcp`, so the plugin needs Node and npm, and npm decides where the package comes
-from: the public npm registry, or an internal one when the `@websublime` scope points there. The repo root's
-`.cursor-plugin/marketplace.json` lists the plugin, so this repo (or a mirror of it) can be imported as a Cursor team
-marketplace. To try it locally in Cursor, copy `plugin/` to `~/.cursor/plugins/local/nonio` and reload the window.
+the `nonio` skill, plus `.cursor-plugin/plugin.json` for Cursor and `.claude-plugin/plugin.json` for Claude Code. Every
+host starts the same server, `npx -y @websublime/nonio@<version> mcp`, so the plugin needs Node and npm, and npm decides
+where the package comes from: the public npm registry, or an internal one when the `@websublime` scope points there.
+
+The repo is a marketplace for each host that installs plugins from git:
+
+| Host | Reads | Install |
+| --- | --- | --- |
+| Cursor | `plugin.json`, `mcp.json`, `.cursor-plugin/` | Import this repo (or a mirror) as a team marketplace; it lists `.cursor-plugin/marketplace.json`. Locally: copy `plugin/` to `~/.cursor/plugins/local/nonio` and reload the window. |
+| Claude Code | `.claude-plugin/` | `/plugin marketplace add websublime/nonio`, then `/plugin install nonio@nonio`. |
+| Codex | `plugin.json`, `mcp.json` | `codex plugin marketplace add websublime/nonio` (Codex reads `.claude-plugin/marketplace.json`). |
+| GitHub Copilot (VS Code, Copilot CLI) | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, or add the repo as a plugin source in VS Code. |
 
 Releases are built by `dist` from a `v*` tag (`dist-workspace.toml`, `.github/workflows/release.yml`): a GitHub
 Release with archives for macOS, Linux and Windows, shell and PowerShell installers, and a Homebrew formula. The npm
