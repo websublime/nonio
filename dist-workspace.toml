@@ -21,3 +21,8 @@ github-build-setup = "../build-setup.yml"
 # publish-npm.yml reads the release (contents: read); a called workflow gets no more than its caller job grants.
 [dist.github-custom-job-permissions]
 "publish-npm" = { contents = "read" }
+
+# dist 0.33.1 picks macos-14 for Apple silicon, which GitHub no longer runs ("The configuration
+# 'macos-14-arm64-us-default' is not supported", 2026-11-30).
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
