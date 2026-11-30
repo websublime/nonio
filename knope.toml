@@ -15,6 +15,7 @@ versioned_files = [
   { path = "plugin/plugin.json", regex = '"version": "(?<version>\d+\.\d+\.\d+)"' },
   { path = "plugin/.cursor-plugin/plugin.json", regex = '"version": "(?<version>\d+\.\d+\.\d+)"' },
   { path = "plugin/mcp.json", regex = '@websublime/nonio@(?<version>\d+\.\d+\.\d+)' },
+  { path = "plugin/.claude-plugin/plugin.json", regex = ['"version": "(?<version>\d+\.\d+\.\d+)"', '@websublime/nonio@(?<version>\d+\.\d+\.\d+)'] },
   { path = "plugin/skills/nonio/SKILL.md", regex = '@websublime/nonio@(?<version>\d+\.\d+\.\d+)' },
 ]
 

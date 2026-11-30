@@ -103,6 +103,30 @@ fn the_cursor_manifest_matches_and_the_marketplace_lists_it() {
 }
 
 #[test]
+fn the_claude_code_manifest_matches_and_starts_the_same_server() {
+    // Claude Code reads only `.claude-plugin/plugin.json` (not the Agent Plugins files), with its servers inline.
+    let base = json("plugin/plugin.json");
+    let claude = json("plugin/.claude-plugin/plugin.json");
+    for k in ["name", "version", "author", "homepage", "repository", "license", "keywords"] {
+        assert_eq!(claude[k], base[k], ".claude-plugin/plugin.json: {k} differs from plugin.json");
+    }
+    let portable = &json("plugin/mcp.json")["mcpServers"]["nonio"];
+    let server = &claude["mcpServers"]["nonio"];
+    assert_eq!(server["command"], portable["command"]);
+    assert_eq!(server["args"], portable["args"]);
+
+    // The repo is a Claude Code marketplace too; Codex and Copilot CLI also read this file.
+    let market = json(".claude-plugin/marketplace.json");
+    assert!(market["owner"]["name"].is_string());
+    let plugins = market["plugins"].as_array().unwrap();
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0]["name"], base["name"]);
+    let source = plugins[0]["source"].as_str().unwrap();
+    assert!(source.starts_with("./"), "Claude Code wants a relative source to start with ./");
+    assert!(repo().join(source).join(".claude-plugin/plugin.json").is_file());
+}
+
+#[test]
 fn the_skill_is_named_for_its_folder_and_names_this_version() {
     let text = std::fs::read_to_string(repo().join("plugin/skills/nonio/SKILL.md")).unwrap();
     let front = text.strip_prefix("---\n").and_then(|t| t.split_once("\n---\n")).map(|(f, _)| f).expect("frontmatter");
