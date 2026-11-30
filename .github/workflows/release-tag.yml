@@ -6,13 +6,17 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  # By hand, to tag main's version when the run after a release PR didn't.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   tag:
-    if: github.repository == 'websublime/nonio' && github.head_ref == 'release' && github.event.pull_request.merged == true
+    if: >-
+      github.repository == 'websublime/nonio' && (github.event_name == 'workflow_dispatch' ||
+      (github.head_ref == 'release' && github.event.pull_request.merged == true))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -61,6 +61,7 @@ name = "release"
 [[workflows.steps]]
 type = "Command"
 command = "git tag v$version && git push origin v$version"
+shell = true
 variables = { "$version" = "Version" }
 
 [github]
