@@ -6,14 +6,12 @@ members = ["cargo:."]
 cargo-dist-version = "0.33.1"
 ci = "github"
 # npm comes from tools/npm-packages instead: one package per platform with the binary inside (D24), for every registry.
-installers = ["shell", "powershell", "homebrew"]
+installers = ["shell", "powershell"]
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 install-path = "CARGO_HOME"
 install-updater = false
 pr-run-mode = "plan"
-tap = "websublime/homebrew-tap"
-formula = "nonio"
-publish-jobs = ["homebrew", "./publish-npm"]
+publish-jobs = ["./publish-npm"]
 # NOTICE carries illuminate's copyright for the parts ported from it (D02).
 include = ["NOTICE"]
 github-build-setup = "../build-setup.yml"

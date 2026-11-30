@@ -61,7 +61,7 @@ The repo is a marketplace for each host that installs plugins from git:
 | GitHub Copilot (VS Code, Copilot CLI) | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, or add the repo as a plugin source in VS Code. |
 
 Releases are built by `dist` from a `v*` tag (`dist-workspace.toml`, `.github/workflows/release.yml`): a GitHub
-Release with archives for macOS, Linux and Windows, shell and PowerShell installers, and a Homebrew formula. The npm
+Release with archives for macOS, Linux and Windows, and shell and PowerShell installers. The npm
 packages are built from those archives by [`tools/npm-packages`](tools/npm-packages/README.md): one per platform with
 the binary inside, so `npx` needs no download from GitHub and no install script, from public npm or an internal
 registry.
