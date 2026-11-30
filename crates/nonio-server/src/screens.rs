@@ -252,17 +252,33 @@ pub async fn shoot_with_chrome(url: String) -> Result<Shot, String> {
     let result = async {
         let stderr = child.stderr.take().ok_or("The browser couldn't start.")?;
         let mut lines = BufReader::new(stderr).lines();
-        let endpoint = tokio::time::timeout(Duration::from_secs(15), async {
+        // What the browser said before it was ready, to explain a browser that never gets there.
+        let said = std::sync::Mutex::new(Vec::<String>::new());
+        let told = || {
+            let said = said.lock().unwrap();
+            if said.is_empty() {
+                String::new()
+            } else {
+                format!(" It said: {}", said.join(" | "))
+            }
+        };
+        // A cold first start on a busy machine (a CI runner) can take well over 15 seconds.
+        let endpoint = tokio::time::timeout(Duration::from_secs(45), async {
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Some(at) = line.find("DevTools listening on ") {
                     return Some(line[at + 22..].trim().to_string());
                 }
+                let mut said = said.lock().unwrap();
+                if said.len() == 5 {
+                    said.remove(0);
+                }
+                said.push(line.trim().to_string());
             }
             None
         })
         .await
-        .map_err(|_| "The browser took too long to start.".to_string())?
-        .ok_or("The browser closed before it could open the page.")?;
+        .map_err(|_| format!("The browser took too long to start.{}", told()))?
+        .ok_or_else(|| format!("The browser closed before it could open the page.{}", told()))?;
         // Chrome keeps writing to stderr; it must be drained or it can stall.
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         let (socket, _) = tokio_tungstenite::connect_async(endpoint.as_str()).await.map_err(|e| e.to_string())?;
