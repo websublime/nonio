@@ -11,8 +11,7 @@ Releases are automatic once a change is described; nothing is tagged or publishe
    opens or updates the PR "Release <version>". `cargo test -p nonio-cli --test plugin` checks that every place agrees.
 3. **Merge it.** `release-tag.yml` tags `v<version>` on main.
 4. **The tag releases.** `release.yml` (dist) builds every target, creates the GitHub Release with the archives and
-   the shell and PowerShell installers, publishes the Homebrew formula to `websublime/homebrew-tap`, and runs
-   `publish-npm.yml`, which publishes the npm packages (D24) to public npm.
+   the shell and PowerShell installers, and runs `publish-npm.yml`, which publishes the npm packages (D24) to public npm.
 5. **Internal registry.** From inside its network: `tools/npm-packages/publish.sh v<version> <registry url>`, or the
    hand-run "npm publish" workflow when GitHub's runners can reach it.
 
@@ -21,10 +20,8 @@ Releases are automatic once a change is described; nothing is tagged or publishe
 | Secret | Used by | Needs |
 |---|---|---|
 | `RELEASE_TOKEN` | `prepare-release.yml`, `release-tag.yml` | A fine-grained token on this repo with Contents and Pull requests read and write. The default token can't do it: its PRs get no CI and its tags start no workflow |
-| `HOMEBREW_TAP_TOKEN` | `release.yml` | Contents write on `websublime/homebrew-tap` |
 | `NPM_TOKEN` | `publish-npm.yml`, "npm publish" | An npm automation token that can publish under `@websublime` |
 
-Without `RELEASE_TOKEN` or `NPM_TOKEN` those steps warn and skip; without `HOMEBREW_TAP_TOKEN` the Homebrew job fails
-after the GitHub Release is out.
+Without `RELEASE_TOKEN` or `NPM_TOKEN` those steps warn and skip.
 
 `dist` is pinned to 0.33.1: 0.34.0 writes `uses: $/.github/workflows/…` for custom jobs, which GitHub can't run.
