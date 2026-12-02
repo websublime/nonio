@@ -966,6 +966,18 @@ impl ServerHandler for Channel {
             st.peer = Some(context.peer.clone());
         }
         context.peer.set_peer_info(request.clone());
+        // To stderr, which hosts show as the server's log (Cursor: Output → MCP Logs). Says which agent connected,
+        // so a host nonio doesn't know yet can be recognised (Q06).
+        let host = self.inner.host();
+        eprintln!(
+            "nonio {VERSION}: client {:?} {}, as {} ({}), repo {}, cwd {}",
+            request.client_info.name,
+            request.client_info.version,
+            host.name,
+            if host.wake { "listens on the map" } else { "asks in the chat" },
+            self.inner.o.root.display(),
+            std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_else(|e| e.to_string()),
+        );
         self.negotiate_initialize(&request)
     }
 

@@ -1,5 +1,5 @@
 //! `nonio mcp` as an agent starts it: a child process speaking MCP over stdio. The test plays Codex (its host opens
-//! no browser), asks for the saved maps, and loads the page the link points at from the server the binary started.
+//! no browser), checks the log line it writes, asks for the saved maps, and loads the page the link points at from the server the binary started.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -25,7 +25,7 @@ fn runs_as_an_mcp_server_over_stdio_and_serves_the_viewer_built_in() {
         .env("NONIO_HOST", "codex")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let mut stdin = child.stdin.take().unwrap();
@@ -68,8 +68,12 @@ fn runs_as_an_mcp_server_over_stdio_and_serves_the_viewer_built_in() {
 
     // The agent closing stdin ends nonio, and the page server with it.
     drop(stdin);
+    let mut log = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut log).unwrap();
     let status = child.wait().unwrap();
-    assert!(status.success(), "{status}");
+    assert!(status.success(), "{status}\n{log}");
+    // The log the host shows says which agent connected and which repo nonio works in.
+    assert!(log.contains("client \"codex-mcp-client\" 1, as Codex (asks in the chat), repo "), "{log}");
     assert!(TcpStream::connect(url.strip_prefix("http://").unwrap().split('/').next().unwrap()).is_err());
 }
 
