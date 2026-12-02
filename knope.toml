@@ -1,7 +1,7 @@
 # Releases (knope): every change worth a release note gets a change file (`knope document-change`, or a conventional
 # commit). On main, the "prepare-release" workflow keeps a release PR up to date: it bumps the version everywhere it is
 # written and moves the change files into CHANGELOG.md. Merging that PR runs "release", which tags `v<version>`; the
-# tag starts dist's release workflow (GitHub Release, installers, Homebrew, npm). See RELEASING.md.
+# tag starts dist's release workflow (GitHub Release, installers, npm). See RELEASING.md.
 
 [package]
 changelog = "CHANGELOG.md"
@@ -53,7 +53,7 @@ template = "Release $version"
 variables = { "$version" = "Version" }
 
 [workflows.steps.body]
-template = "Merging this tags v$version, and the tag starts the release (GitHub Release, installers, Homebrew, npm).\n\n$changelog"
+template = "Merging this tags v$version, and the tag starts the release (GitHub Release, installers, npm).\n\n$changelog"
 variables = { "$version" = "Version", "$changelog" = "ChangelogEntry" }
 
 [[workflows]]
