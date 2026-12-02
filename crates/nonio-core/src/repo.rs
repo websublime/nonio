@@ -1,8 +1,6 @@
 //! Read-only access to the repo for the checker: paths can't leave the repo (symlinks included), secrets are never
 //! read, and big or binary files are skipped. The server enforces these rules itself (D25); they are not
 //! instructions to the agent.
-//!
-//! Ported from `packages/core/src/repo.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -34,10 +32,9 @@ pub const MAX_FILE_BYTES: u64 = 2_000_000;
 /// Where nonio keeps what it writes inside a repo (captures). Provisional until Q05 names the folder.
 pub const STATE_DIR: &str = ".nonio";
 
-/// Never scanned or searched: nonio's own output (and illuminate's), and common build output.
+/// Never scanned or searched: nonio's own output, and common build output.
 pub const DEFAULT_IGNORE: &[&str] = &[
     ".nonio/**",
-    ".illuminate/**",
     ".codemap/**",
     "**/dist/**",
     "**/build/**",

@@ -1,5 +1,5 @@
 //! The server stops itself when nobody is looking (no tab open, the agent not working) and from the page's Stop
-//! button. Ported from `packages/server/test/stop.test.ts`.
+//! button.
 
 mod common;
 

@@ -1,5 +1,5 @@
 //! An answer as a chat-only host posts it: the checked reply, the code its notes point at, and what the map has to
-//! act on. Ported from `packages/server/test/reply.test.ts`.
+//! act on.
 
 mod common;
 

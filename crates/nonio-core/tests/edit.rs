@@ -1,5 +1,4 @@
 //! Changing a map after it's made: additions are validated like a new map; closed gaps drop out of the tour too.
-//! Ported from `packages/core/test/edit.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 

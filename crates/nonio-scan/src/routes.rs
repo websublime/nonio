@@ -1,5 +1,4 @@
-//! Route paths and file-based routes (Next.js). Ported from `facts/routes.ts` of illuminate (MIT, Copyright (c) 2026
-//! johnz4021).
+//! Route paths and file-based routes (Next.js).
 
 use std::sync::LazyLock;
 

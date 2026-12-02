@@ -1,5 +1,4 @@
-//! The request text and its parts. `parts_of` is ported from "cutting a request into parts" in
-//! `packages/server/test/channel.test.ts`; the rest is new.
+//! The request text and its parts.
 
 use std::sync::Arc;
 

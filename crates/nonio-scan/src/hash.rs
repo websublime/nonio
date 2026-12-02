@@ -1,7 +1,7 @@
-//! The content and symbol hashes of illuminate (MIT, Copyright (c) 2026 johnz4021), `facts/hash.ts`: two FNV-1a
-//! variants over the UTF-16 code units of the text, so the hashes equal the original's for the same text.
+//! The content and symbol hashes: two FNV-1a variants over the UTF-16 code units of the text, so the hashes are the
+//! same as a JavaScript implementation's for the same text.
 
-/// 16 hex chars, equal to illuminate's `hashText` for the same text.
+/// 16 hex chars.
 pub fn hash_text(text: &str) -> String {
     let len = text.encode_utf16().count() as u32;
     let mut a: u32 = 0x811c_9dc5;
@@ -24,7 +24,7 @@ pub fn is_js_space(c: char) -> bool {
     )
 }
 
-/// Collapse whitespace runs to one space and trim, like the original's `squash`, so formatting-only edits keep the
+/// Collapse whitespace runs to one space and trim, so formatting-only edits keep the
 /// same hash.
 pub fn squash(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -48,8 +48,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hashes_like_the_original() {
-        // Values computed with illuminate's hashText.
+    fn hashes_are_stable() {
+        // Values pinned: maps already saved depend on them.
         assert_eq!(hash_text(""), "811c9dc501000193");
         assert_eq!(hash_text("export function f() {}"), "20ecbfcc3b810499");
         assert_eq!(hash_text("é😀x"), "269e8c9b1f1be86f");

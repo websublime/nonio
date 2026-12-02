@@ -1,5 +1,5 @@
 //! The phase 2 fixture: the spike in `05-spike-crates.md` (Spring in Java and Kotlin, FastAPI, TS and Vue), rebuilt
-//! because the original harness isn't available. 20 hand-written calls between its symbols, and decoys: methods of
+//! because the spike's harness isn't kept. 20 hand-written calls between its symbols, and decoys: methods of
 //! the same name in other classes (`create`, `save`, `send`, `quote`, `record`, `issue`, `compute`, `print`,
 //! `check`, `load`), declared before and after the real ones, and a Python parameter named like a module
 //! (`client.send()` next to `app/client.py#send`).

@@ -1,6 +1,5 @@
 //! Module resolution with oxc-resolver over a monorepo fixture: tsconfig paths (with `extends`), workspace packages and
 //! their exports/imports maps, `.js` → `.ts`, vendor ids, files not on disk yet, and a scan through workspace barrels.
-//! Ported from `packages/facts/test/resolve.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -50,7 +49,7 @@ fn resolves_through_tsconfig_workspaces_package_maps_and_vendor_ids() {
     assert_eq!(r("apps/web/src/main.ts", "@acme/core").as_deref(), Some("packages/core/src/index.ts"));
     assert_eq!(r("apps/web/src/main.ts", "@acme/core/lib/util").as_deref(), Some("packages/core/src/lib/util.ts"));
     assert_eq!(r("packages/core/src/a.ts", "#internal/util").as_deref(), Some("packages/core/src/lib/util.ts"));
-    // No node_modules, so the workspace links are needed; unlike the original, nothing is written into the repo.
+    // No node_modules, so the workspace links are needed; nothing is written into the repo.
     assert!(!root.join(".nonio").exists());
 
     // `.js` → `.ts`, and bare packages and builtins become vendor ids.
@@ -78,7 +77,7 @@ fn resolves_files_not_on_disk_through_relative_paths_and_tsconfig_paths() {
 }
 
 /// `extends` without `.json` names `<that>.json`, and a `baseUrl` without `paths` still resolves bare specs, as
-/// TypeScript (and get-tsconfig in the original) read them.
+/// TypeScript reads them.
 #[test]
 fn reads_extends_without_json_and_base_url_alone() {
     let dir = tempfile::tempdir().unwrap();

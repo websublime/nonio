@@ -2,7 +2,6 @@
 //! wrapper such as `request(path)`) with their URL literal, matched to route facts. Pure: it scans
 //! source text, using the file's symbol spans only to name the enclosing symbol.
 //!
-//! Ported from `packages/facts/src/journeys/fetches.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 //! Offsets are UTF-8 byte offsets, like [`crate::Span`].
 
 use std::collections::HashMap;
@@ -53,7 +52,7 @@ const fn is_quote(b: u8) -> bool {
     matches!(b, b'"' | b'\'' | b'`')
 }
 
-/// Whether the byte before `at` is one the original's lookbehind `(?<![chars])` rejects.
+/// Whether the byte before `at` is one the JavaScript lookbehind `(?<![chars])` rejects.
 fn preceded_by(src: &[u8], at: usize, also_dot: bool) -> bool {
     if at == 0 {
         return false;

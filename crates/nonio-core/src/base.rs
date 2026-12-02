@@ -1,7 +1,5 @@
 //! The code as it was at a commit, read through git: what a map of a change (`since`) is compared with. Read-only,
 //! the same rules as the working tree, and nothing is checked out or written.
-//!
-//! Ported from `packages/core/src/base.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};

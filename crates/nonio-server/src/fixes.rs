@@ -2,8 +2,6 @@
 //! writes exactly the reviewed change: only if the files haven't changed since, never to secrets, nonio's own folder
 //! or outside the repo, with the originals kept for undo. Then the map gets the new connection and drops the gap it
 //! closed. The server enforces these rules itself (D25); nothing rests on asking the agent.
-//!
-//! Ported from `packages/server/src/fixes.ts` and `git.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::fs;
 use std::path::Path;

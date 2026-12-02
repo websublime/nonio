@@ -1,5 +1,5 @@
-//! Print the facts of the given files of a repo as JSON (`{path: facts}`), calls unsettled. Used by
-//! tools/compare-facts to compare nonio's oxc backend with illuminate's extractor.
+//! Print the facts of the given files of a repo as JSON (`{path: facts}`), calls unsettled. For
+//! comparing the oxc backend's facts with another extractor's.
 //!
 //! cargo run -p nonio-scan --example dump_facts -- <root> <file>...
 

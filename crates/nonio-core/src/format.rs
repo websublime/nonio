@@ -1,7 +1,6 @@
 //! The map format: what the host's model writes, the checker verifies and the viewer draws.
 //!
-//! Ported from `packages/core/src/format.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021). A single-root map is
-//! the same JSON as the original's `CodeMap` version 1 (D22).
+//! A single-root map is `CodeMap` version 1 (D22).
 //!
 //! This is the one-way door. Statuses are never part of it: the checker computes them from the repo every time. That
 //! goes for proposals too, and for a map of a change (`since`): the map only says which boxes and arrows are code that
@@ -241,7 +240,7 @@ pub struct CodeMap {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<Option<String>>,
     /// The code roots the map is drawn from (D19). Absent on a map of one implicit root, which is then the same
-    /// JSON as illuminate's. This version accepts exactly one root; paths are still plain repo-relative paths.
+    /// JSON as version 1. This version accepts exactly one root; paths are still plain repo-relative paths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roots: Option<Vec<Root>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,7 +320,7 @@ struct V {
     problems: Vec<String>,
 }
 
-/// Length as the original counts it (UTF-16 code units), so limits agree with maps made for illuminate.
+/// Length in UTF-16 code units, so limits agree with maps checked in JavaScript.
 fn len16(s: &str) -> usize {
     s.encode_utf16().count()
 }

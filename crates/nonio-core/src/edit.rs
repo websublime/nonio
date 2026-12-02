@@ -1,8 +1,6 @@
 //! Changing a map after it's made: what the explainer finds is added, a fix's new connection is drawn, a missing
 //! connection that a fix closed is dropped, and a repair round's changes are patched in. Every change goes back
 //! through [`parse_map`], so ids stay unique and references stay valid.
-//!
-//! Ported from `packages/core/src/edit.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::collections::HashSet;
 

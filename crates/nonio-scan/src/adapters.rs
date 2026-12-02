@@ -1,5 +1,4 @@
-//! Table writes found in comment-free code, by text so they need no AST. Ported from `facts/adapters.ts` of
-//! illuminate (MIT, Copyright (c) 2026 johnz4021).
+//! Table writes found in comment-free code, by text so they need no AST.
 
 use std::sync::LazyLock;
 
@@ -100,7 +99,7 @@ pub fn find_writes(code: &str) -> Vec<Hit> {
     }
     if test(&G_KNEX, code) {
         for m in each(&KNEX, code) {
-            // 400 UTF-16 units in the original; bytes here, which only ever looks a little less far.
+            // 400 bytes, which only ever looks a little less far.
             let after = slice(code, end(&m), end(&m) + 400);
             if test(&KNEX_WRITE, after) {
                 out.push(Hit { table: group(&m, 2).unwrap_or("").into(), via: "knex", at: at(&m) });

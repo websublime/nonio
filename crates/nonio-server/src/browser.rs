@@ -1,6 +1,4 @@
 //! Opens a link in the person's default browser.
-//!
-//! Ported from `packages/server/src/browser.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::process::{Command, Stdio};
 

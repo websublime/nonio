@@ -1,6 +1,6 @@
 //! nonio as an MCP server, driven the way the agents drive it: an MCP client calls the tools, and the test plays the
-//! model by submitting output. No model is called. Ported from "the channel" and "the channel in Codex" in
-//! `packages/server/test/channel.test.ts` (the bridge and `partsOf` tests are in bridge.rs and request.rs). What
+//! model by submitting output. No model is called.
+//! (The bridge and `parts_of` tests are in bridge.rs and request.rs.) What
 //! differs: the Claude Code stand-in names itself `claude-code`, since nonio gives a client it doesn't know the base
 //! protocol (D07), and the update notice waits for nonio's distribution.
 

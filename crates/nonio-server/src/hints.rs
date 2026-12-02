@@ -1,8 +1,6 @@
 //! The explorer's head start: what a quick deterministic scan already knows (ways in, routes, which requests hit which
 //! routes, which tables are written), so the model spends its reading on the question instead of on finding the
 //! edges.
-//!
-//! Ported from `packages/server/src/hints.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::collections::HashMap;
 use std::path::Path;

@@ -2,8 +2,6 @@
 //! its citations, with no tools: quick, and enough for many questions. If that isn't enough, it explores the repo.
 //! Anything it adds must pass the checker or it isn't drawn; a requested change comes back as a validated fix
 //! proposal, never an edit.
-//!
-//! Ported from `packages/server/src/explainer.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

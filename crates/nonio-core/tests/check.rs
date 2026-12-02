@@ -1,6 +1,5 @@
 //! The checker against the care-app fixture: a patient converts, the app announces it, and nothing listens, so the
 //! automation rules (and the welcome email) only run from a nightly job.
-//! Ported from `packages/core/test/check.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 
@@ -205,7 +204,7 @@ fn branches_say_how_to_draw_the_map_not_anything_about_the_code() {
     assert_eq!(map.edges.iter().find(|e| e.id == "jd").unwrap().branch.as_deref(), Some("Writes a note instead"));
 }
 
-// Not in the original: guards found in review.
+// Guards found in review.
 
 #[cfg(unix)]
 #[test]

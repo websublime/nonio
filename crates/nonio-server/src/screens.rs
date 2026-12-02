@@ -3,8 +3,7 @@
 //! this machine: a page already served on localhost, or an HTML file in the repo. nonio never starts the app. Each
 //! capture is saved under `.nonio/screens/` with a record of what was visible, which the checker reads.
 //!
-//! Ported from `packages/server/src/screens.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. The browser is
-//! driven over the DevTools protocol, as the original does; `NONIO_CHROME` names one instead of looking for it.
+//! The browser is driven over the DevTools protocol; `NONIO_CHROME` names one instead of looking for it.
 
 use std::fs;
 use std::path::{Path, PathBuf};

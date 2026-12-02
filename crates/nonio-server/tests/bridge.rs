@@ -1,4 +1,4 @@
-//! The bridge, ported from the "the bridge" tests in `packages/server/test/channel.test.ts`. No model is called: the
+//! The bridge. No model is called: the
 //! test plays the host's model by submitting output.
 
 use std::path::Path;
@@ -159,7 +159,7 @@ async fn drops_a_waiting_tool_call_once_it_stops_listening() {
     assert_eq!(*announced.lock().unwrap(), ["r1"]);
 }
 
-// Not in the original: what the Rust bridge adds.
+// What the Rust bridge adds.
 
 #[tokio::test]
 async fn stops_a_request_when_its_caller_cancels_it() {

@@ -1,6 +1,5 @@
-//! The one walk over a TS/JS file that names its symbols and finds its calls and framework routes. Ported from the
-//! `Walker` class in `facts/extract.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021), which walks oxc's ESTree
-//! output; this walks oxc's Rust AST, the tree that output is made from.
+//! The one walk over a TS/JS file that names its symbols and finds its calls and framework routes.
+//! It walks oxc's Rust AST.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -590,7 +589,7 @@ impl<'a, 'c> Walker<'a, 'c> {
     fn export_default(&mut self, s: &ExportDefaultDeclaration<'a>) {
         match &s.declaration {
             // `export default function f(): T;` (a declaration file) is a TSDeclareFunction in ESTree: neither a
-            // function nor an expression the original names, so it becomes the `default` const below.
+            // function nor a named expression, so it becomes the `default` const below.
             ExportDefaultDeclarationKind::FunctionDeclaration(f) if f.r#type == FunctionType::TSDeclareFunction => {
                 self.define("default", SymbolKind::Const, true, None, s.span, "const", self.text(f.span));
             }
@@ -1177,7 +1176,7 @@ impl<'a, 'c> Walker<'a, 'c> {
                 if t.expressions.len() == 1
                     && is_param(&t.expressions[0])
                     && t.quasis.last().is_some_and(|q| q.value.raw.is_empty())
-                    // `/orders/${id}` is a URL with a hole; `/api${path}` takes a path (as the original reads it).
+                    // `/orders/${id}` is a URL with a hole; `/api${path}` takes a path.
                     && !t.quasis[0].value.raw.ends_with('/') =>
             {
                 Some(t.quasis[0].value.raw.to_string())
@@ -1412,7 +1411,7 @@ fn local_of(scoping: Option<&Scoping>, i: &IdentifierReference<'_>) -> Option<u3
 enum Root<'n> {
     This,
     /// A name, and where it is declared when it resolves to a binding below the module scope (a parameter, a local
-    /// variable or function). `None` for module-scope and unresolved names, which link by name as in the original.
+    /// variable or function). `None` for module-scope and unresolved names, which link by name.
     Ident(&'n str, Option<u32>),
 }
 
@@ -1489,7 +1488,7 @@ impl<'a> Visit<'a> for Walker<'a, '_> {
     fn visit_import_declaration(&mut self, _: &ImportDeclaration<'a>) {}
     fn visit_ts_interface_declaration(&mut self, _: &TSInterfaceDeclaration<'a>) {}
     fn visit_ts_type_alias_declaration(&mut self, _: &TSTypeAliasDeclaration<'a>) {}
-    // Types never hold calls the original sees: it skips `typeAnnotation`, `returnType`, `typeParameters`,
+    // Types never hold calls: the walk skips `typeAnnotation`, `returnType`, `typeParameters`,
     // `typeArguments`, `superTypeArguments` and `implements` wherever they are.
     fn visit_ts_type_annotation(&mut self, _: &TSTypeAnnotation<'a>) {}
     fn visit_ts_type(&mut self, _: &TSType<'a>) {}

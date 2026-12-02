@@ -1,6 +1,5 @@
-//! What the model must return, as JSON Schema. The schemas are the original's own (`MAP_SCHEMA`, `MAP_PATCH_SCHEMA`,
-//! `ANSWER_SCHEMA`, `QUICK_ANSWER_SCHEMA` in `packages/server/src/schemas.ts`, derived there from the map format's zod
-//! schemas), written out by `tools/record-schemas` (MIT, Copyright (c) 2026 johnz4021; see NOTICE). Output handed in
+//! What the model must return, as JSON Schema. The schemas (`MAP_SCHEMA`, `MAP_PATCH_SCHEMA`,
+//! `ANSWER_SCHEMA`, `QUICK_ANSWER_SCHEMA`) are fixed files in `schemas/`, derived from the map format. Output handed in
 //! through the bridge is checked against the schema the model was shown, before the workflow reads it again with
 //! `parse_map` or `patch_map`.
 

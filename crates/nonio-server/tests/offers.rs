@@ -1,5 +1,5 @@
 //! A question about a different part of the app, over HTTP: the offer, a new map linked back to this one, or an answer
-//! in words that draws nothing here. Ported from `packages/server/test/offers.test.ts`.
+//! in words that draws nothing here.
 
 mod common;
 

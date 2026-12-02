@@ -1,8 +1,6 @@
 //! The code behind a box, an arrow or the notes on an answer, as blocks a person can read: the function a cited
 //! line is in (whole when it is short, the lines around the citation when it is long), with the cited lines marked.
 //! Read through the same readers and located with the same line check as everything else.
-//!
-//! Ported from `packages/core/src/code.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::path::Path;
 

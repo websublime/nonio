@@ -2,8 +2,6 @@
 //! code, and the model gets up to `repairs` chances to fix what didn't check out. A repair returns only the changes
 //! (`patch_map`), not the whole map again, since writing the map is most of the time a map takes. The best attempt
 //! wins; nothing unconfirmed is hidden.
-//!
-//! Ported from `packages/server/src/maker.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::collections::HashMap;
 use std::fmt;

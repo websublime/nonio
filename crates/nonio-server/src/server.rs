@@ -5,8 +5,7 @@
 //! linger. Each map page tells it what is selected there (kept in memory only), so a question asked in the agent's
 //! own chat (hosts that ask in the chat, see host.rs) can be about what the person is pointing at.
 //!
-//! Ported from `packages/server/src/server.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. What differs: the
-//! token header is `x-nonio-token`, maps live in `.nonio/` (D29), and the viewer comes from a folder or from files the
+//! The token header is `x-nonio-token`, maps live in `.nonio/` (D29), and the viewer comes from a folder or from files the
 //! binary embeds (D09, see [`Viewer`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};

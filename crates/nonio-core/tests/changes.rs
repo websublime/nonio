@@ -1,7 +1,6 @@
 //! A map of a change (`since`): the checker compares the code with a commit and says what is new, different or gone.
 //! The care app is committed, then changed the way a fix would change it: a listener is added, the service is
 //! edited, and the nightly job is deleted.
-//! Ported from `packages/core/test/changes.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 

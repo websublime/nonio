@@ -94,7 +94,7 @@ para 0.153.
 Custo de descer o `nonio` para 0.135 (o teto do crate), medido a compilar o `nonio-scan` do `main`: 13 erros de
 compilação com 0.135 e os mesmos 13 com 0.129, todos mudanças de API (`ArrowFunctionBody`, `Class.heritage`,
 `ParserReturn.diagnostics` e `fatal_error`, variantes de export). O oxc 0.135 pede Rust 1.94. Não medido: se os
-factos continuam iguais aos gravados do `illuminate` (oxc 0.153) depois do porte; e cada subida de oxc ficaria
+factos continuam iguais aos gravados (oxc 0.153) depois do porte; e cada subida de oxc ficaria
 presa ao crate.
 
 ### Base: `nonio-scan` (oxc 0.153) sem crate Vue

@@ -1,5 +1,4 @@
 //! Screens on boxes: the checker shows a screenshot, an image or a sketch only when it can tie it to the repo.
-//! Ported from `packages/core/test/screens.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 

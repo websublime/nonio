@@ -1,10 +1,8 @@
-//! Module resolution for one repo. Ported from `imports.ts` and `facts/resolver.ts` of illuminate (MIT, Copyright
-//! (c) 2026 johnz4021): oxc-resolver for files on disk (tsconfig `paths`/`baseUrl` with `extends`, package
+//! Module resolution for one repo: oxc-resolver for files on disk (tsconfig `paths`/`baseUrl` with `extends`, package
 //! `exports`/`imports`, workspaces, `.js` → `.ts`, directory index), and tsconfig `paths` for files not on disk yet.
 //!
-//! One deliberate difference: the original links workspace packages that aren't installed under
-//! `<root>/.illuminate/ws-modules` so their `exports` maps apply. nonio never writes to the repo, so the links are
-//! virtual: a file system in front of oxc-resolver shows them under `<root>/.nonio/ws-modules` without creating them.
+//! Workspace packages that aren't installed are linked so their `exports` maps apply. nonio never writes to the
+//! repo, so the links are virtual: a file system in front of oxc-resolver shows them under `<root>/.nonio/ws-modules` without creating them.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

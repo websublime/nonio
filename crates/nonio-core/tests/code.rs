@@ -1,6 +1,5 @@
 //! The code behind a box, an arrow or an answer's notes: which lines are shown, which are marked, and that it is
 //! read by the same rules as the check.
-//! Ported from `packages/core/test/code.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 

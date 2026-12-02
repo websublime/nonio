@@ -1,6 +1,6 @@
 //! nonio-core: the map format, and the checker that decides which of a map's claims the code backs.
 //!
-//! Ported from `@illuminate/core` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
+//! Parts are under the MIT license of NOTICE.
 
 pub mod base;
 pub mod check;

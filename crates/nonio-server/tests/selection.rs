@@ -1,6 +1,5 @@
 //! What a map's page reports about itself (what is selected, which map is open), and a question asked in the agent's
-//! chat that leans on it. Memory only; a scripted model answers. Ported from `packages/server/test/selection.test.ts`
-//! (the comparison with the viewer's own wording of a step waits for the viewer).
+//! chat that leans on it. Memory only; a scripted model answers.
 
 mod common;
 

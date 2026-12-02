@@ -1,5 +1,5 @@
 //! What a repo can show, and a capture saved with its record. A stand-in shoots in most tests; one test uses the
-//! browser on this machine when there is one (`NONIO_CHROME` names it), as the original's capture does.
+//! browser on this machine when there is one (`NONIO_CHROME` names it).
 
 mod common;
 
