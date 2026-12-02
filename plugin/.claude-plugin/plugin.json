@@ -9,8 +9,8 @@
   "keywords": ["architecture", "code-review", "diagram", "onboarding", "mcp"],
   "mcpServers": {
     "nonio": {
-      "command": "npx",
-      "args": ["-y", "@websublime/nonio@0.1.4", "mcp"]
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/nonio-mcp.mjs"]
     }
   }
 }

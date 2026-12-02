@@ -42,30 +42,33 @@ claude mcp add --scope user nonio -- /path/to/target/release/nonio mcp
 ```
 
 `--repo <dir>` picks the repo (default: the host's project folder, else the current one); `--port <n>` the page
-server's port (default 4317). `NONIO_HOST` forces a host profile (`claude-code`, `codex`, `cursor`).
+server's port (default 4317). `NONIO_HOST` forces a host profile (`claude-code`, `codex`, `cursor`, `base`). `NONIO_LOG=<file>` adds the line saying which agent connected to that file, for a host that hides the server's log.
 
 ## Plugin
 
 `plugin/` is nonio as an [Agent Plugin](https://agent-plugins.org/) (spec 1.0.0, D04): `plugin.json`, `mcp.json` and
 the `nonio` skill, plus `.cursor-plugin/plugin.json` for Cursor and `.claude-plugin/plugin.json` for Claude Code. Every
-host starts the same server, `npx -y @websublime/nonio@<version> mcp`, so the plugin needs Node and npm, and npm decides
-where the package comes from: the public npm registry, or an internal one when the `@websublime` scope points there.
+host runs the same launcher, `plugin/bin/nonio-mcp.mjs` (D34), so the plugin needs Node. The launcher starts an
+installed `nonio` of the plugin's version, and falls back to `npx -y @websublime/nonio@<version> mcp` only without one
+(`NONIO_BIN` names a binary to use instead). npm then decides where the package comes from: the public npm registry,
+or an internal one when the `@websublime` scope points there. Installing it once, `npm i -g @websublime/nonio@<version>`,
+makes the start independent of npm's cache and network.
 
-Cursor is the exception: `.cursor-plugin/plugin.json` runs `plugin/bin/nonio-mcp.mjs`, which starts an installed
-`nonio` of the plugin's version and falls back to `npx` only without one (`NONIO_BIN` names a binary to use instead).
 Cursor can run MCP servers in a sandbox that writes only to `/tmp` and may block the network, so `npx` can't fetch the
-package there. Install it once outside Cursor, `npm i -g @websublime/nonio@<version>`, and the plugin starts it. In
-the sandbox nonio keeps maps in `/tmp/nonio` and can't apply fixes (D32); a Cursor team admin can let it run without
-the sandbox under Team Settings, MCP.
+package there: install it first. In the sandbox nonio keeps maps in `/tmp/nonio` and can't apply fixes (D32); a Cursor
+team admin can let it run without the sandbox under Team Settings, MCP.
 
 The repo is a marketplace for each host that installs plugins from git:
 
 | Host | Reads | Install |
 | --- | --- | --- |
 | Cursor | `plugin.json`, `.cursor-plugin/` (its servers override `mcp.json`) | Import this repo (or a mirror) as a team marketplace; it lists `.cursor-plugin/marketplace.json`. Locally: copy `plugin/` to `~/.cursor/plugins/local/nonio` and reload the window. |
-| Claude Code | `.claude-plugin/` | `/plugin marketplace add websublime/nonio`, then `/plugin install nonio@nonio`. |
-| Codex | `plugin.json`, `mcp.json` | `codex plugin marketplace add websublime/nonio` (Codex reads `.claude-plugin/marketplace.json`). |
-| GitHub Copilot (VS Code, Copilot CLI) | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, or add the repo as a plugin source in VS Code. |
+| Claude Code | only `.claude-plugin/` (it ignores the root `plugin.json` and `mcp.json`) | `/plugin marketplace add websublime/nonio`, then `/plugin install nonio@nonio`. |
+| Codex | `plugin.json`, `mcp.json` | `codex plugin marketplace add websublime/nonio` (Codex reads `.claude-plugin/marketplace.json`), then `codex plugin add nonio@nonio`. Codex starts the server in the plugin's folder, so the agent passes `repo` on each call. |
+| GitHub Copilot CLI | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, then `copilot plugin install nonio@nonio`. |
+| VS Code (Copilot) | `plugin.json`, `mcp.json` | Add `websublime/nonio` to the `chat.plugins.marketplaces` setting and install nonio from it. |
+
+[`docs/hosts-test.md`](docs/hosts-test.md) is the check to run in each host before a release.
 
 Releases are built by `dist` from a `v*` tag (`dist-workspace.toml`, `.github/workflows/release.yml`): a GitHub
 Release with archives for macOS, Linux and Windows, and shell and PowerShell installers. The npm

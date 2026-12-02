@@ -4,11 +4,11 @@
 //!
 //! What each value rests on:
 //! - Claude Code: background calls that wake the session, 90 s per call, `listen` up to 25 min, no cut-off on output
-//!   It names itself `claude-code` in `initialize` (read in the Claude Code 2.1.332 binary, not
-//!   yet seen on the wire).
+//!   It names itself `claude-code` in `initialize` (seen on the wire with Claude Code 2.1.334, 2026-12-02), starts the
+//!   server in the project and sets `CLAUDE_PROJECT_DIR`.
 //! - Codex: no wake, 60 s tool timeout so nothing waits past 40 s, output cut near 10k tokens so requests come in parts
-//!   of 28 000 characters, the start folder isn't always the project's. It names itself
-//!   `codex-mcp-client`.
+//!   of 28 000 characters. It names itself `codex-mcp-client` and starts a plugin's server in the plugin's folder with
+//!   no variable naming the project (both seen with Codex 0.173, 2026-12-02), so the model passes `repo`.
 //! - Cursor: not measured yet (Q06, phase 0). Until it is, it gets the base protocol's values; the name it sends is not
 //!   known, so it is recognised only when forced with `NONIO_HOST=cursor`.
 
