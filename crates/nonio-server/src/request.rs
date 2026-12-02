@@ -1,8 +1,5 @@
 //! A request as the host's model reads it in a tool result, and how a long one is cut into parts for hosts that keep
 //! only so much of a tool result (`max_output` in the host profile; read with `nonio_more`).
-//!
-//! Ported from `requestText` and `partsOf` in `packages/server/src/channel.ts` (MIT, Copyright (c) 2026 johnz4021);
-//! see NOTICE.
 
 use crate::bridge::BridgeRequest;
 use crate::tools::SUBMIT;

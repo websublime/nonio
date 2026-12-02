@@ -2,8 +2,7 @@
 //! are new, different or gone. Deterministic (git and the code facts), so the model doesn't have to work the diff out
 //! itself.
 //!
-//! Ported from `packages/server/src/changes.ts` and `diffSymbols` in `packages/facts/src/facts/diff.ts` (MIT,
-//! Copyright (c) 2026 johnz4021); see NOTICE. "Code" here is every file a nonio backend reads, so Vue, Java and
+//! "Code" here is every file a nonio backend reads, so Vue, Java and
 //! Kotlin count too.
 
 use std::collections::{HashMap, HashSet};

@@ -1,5 +1,4 @@
-//! Import specifiers and relative resolution. Ported from `packages/facts/test/imports.test.ts` of illuminate (MIT,
-//! Copyright (c) 2026 johnz4021).
+//! Import specifiers and relative resolution.
 
 use std::collections::HashSet;
 
@@ -87,7 +86,7 @@ fn files() -> HashSet<&'static str> {
     ])
 }
 
-/// `resolveImport` of the original: a repo file, never a package.
+/// Relative resolution: a repo file, never a package.
 fn resolve_import(from: &str, spec: &str) -> Option<String> {
     let files = files();
     resolve_specifier(from, spec, &|p| files.contains(p), None).filter(|t| !t.starts_with("vendor:"))

@@ -1,5 +1,4 @@
 //! The page server end to end over HTTP and WebSocket, with a scripted model: make a map, ask, approve a fix, undo.
-//! Ported from `packages/server/test/server.test.ts`.
 
 mod common;
 

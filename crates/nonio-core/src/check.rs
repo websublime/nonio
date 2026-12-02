@@ -1,7 +1,7 @@
 //! The checker: decides which claims in a map the code actually backs. It reads the repo and never writes. One
 //! function, used everywhere a map reaches a person. No model calls.
 //!
-//! Ported from `packages/core/src/check.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021). Facts come from an
+//! Facts come from an
 //! [`Extractor`] (D12); the checker never learns which backend produced them.
 
 use std::cell::RefCell;
@@ -206,7 +206,7 @@ fn short(text: &str) -> String {
 }
 
 /// The repo as an extractor sees it: one version of the files, and the working tree for files that version
-/// doesn't decide (so a commit's imports resolve the way the original's `carryResolver` does).
+/// doesn't decide (so a commit's imports resolve as they did in that commit).
 struct View<'a> {
     repo: &'a dyn Reader,
     fallback: Option<&'a dyn Reader>,

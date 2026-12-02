@@ -2,7 +2,7 @@
 //! that hands work to the host's model in tool results, the request text, and the map store; the MCP server, the
 //! workflows and the page server build on them.
 //!
-//! Parts are ported from `@illuminate/server` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
+//! Parts are under the MIT license of NOTICE.
 
 pub mod bridge;
 pub mod browser;

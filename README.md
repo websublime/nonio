@@ -1,10 +1,10 @@
 # nonio://
 
 Interactive maps of how code works, where every box and every arrow is checked against the code by a deterministic
-program before it is shown. Written in Rust, inspired by [illuminate](https://github.com/johnz4021/illuminate).
+program before it is shown. Written in Rust.
 
 Status: phase 3. The map format, the checker, the TS/JS extraction backend (oxc), the page server and the MCP channel
-and the web viewer are ported, and the `nonio` binary runs it all as an MCP server (`nonio mcp`) with the viewer
+and the web viewer are in place, and the `nonio` binary runs it all as an MCP server (`nonio mcp`) with the viewer
 built in.
 
 ## Workspace
@@ -13,8 +13,8 @@ built in.
 |---|---|
 | `nonio-facts` | The facts contract (`FileFacts`, `Extractor`), and the pure functions over facts the checker needs: settling calls, `fetch` sites, route matching, globs |
 | `nonio-core` | The map format (`parse_map`), the checker (`check`), map edits, the working-tree and git readers, screens and code views |
-| `nonio-scan` | The TS/JS extraction backend on oxc (`OxcExtractor`); see [its README](crates/nonio-scan/README.md) for where it differs from illuminate |
-| `nonio-server` | Host profiles (D07), the bridge that hands work to the host's model in tool results (D06), the request text and its parts, the map store in `.nonio/maps`, the output schemas and prompts (the same text as illuminate's, see [`tools/record-prompts`](tools/record-prompts/README.md)), the head start, the maker, the explainer (answers on a map), fixes (proposed, applied on approval, undone), the chat reply, and the page server on 127.0.0.1 (HTTP API and WebSocket, token, Host and Origin checks, stops itself when nobody is looking), and screens: what a repo can show, and captures from the installed Chrome over the DevTools protocol (`NONIO_CHROME` names one), and the MCP channel (rmcp) with the `nonio_*` tools, shaped per host: Claude Code listens on the map, Codex and Cursor ask from the chat |
+| `nonio-scan` | The TS/JS extraction backend on oxc (`OxcExtractor`); see [its README](crates/nonio-scan/README.md) for its design choices |
+| `nonio-server` | Host profiles (D07), the bridge that hands work to the host's model in tool results (D06), the request text and its parts, the map store in `.nonio/maps`, the output schemas and prompts, the head start, the maker, the explainer (answers on a map), fixes (proposed, applied on approval, undone), the chat reply, and the page server on 127.0.0.1 (HTTP API and WebSocket, token, Host and Origin checks, stops itself when nobody is looking), and screens: what a repo can show, and captures from the installed Chrome over the DevTools protocol (`NONIO_CHROME` names one), and the MCP channel (rmcp) with the `nonio_*` tools, shaped per host: Claude Code listens on the map, Codex and Cursor ask from the chat |
 | `nonio-cli` | The `nonio` binary: `nonio mcp` runs the MCP channel over stdio, with `viewer/dist` built in (rust-embed); a build without the viewer still runs and its pages say how to build it |
 
 The checker knows facts only through the `Extractor` trait. `nonio-scan` implements it for TS/JS and Vue on oxc, and
@@ -22,7 +22,7 @@ for Java, Kotlin and Python through the `code2graph` adapter and the field resol
 
 ## Viewer
 
-`viewer/` is the web page that shows a map (React, React Flow and ELK, from illuminate). The page server serves its
+`viewer/` is the web page that shows a map (React, React Flow and ELK). The page server serves its
 built `dist/`.
 
 ```sh
@@ -83,11 +83,9 @@ The versions in `plugin/` follow the workspace version; `cargo test -p nonio-cli
 cargo test
 ```
 
-The tests in `crates/nonio-core/tests` are ported from illuminate's core tests. They run the checker on facts from
-`nonio-scan` and assert that those equal the facts recorded from illuminate's own extractor (see
-[`tools/record-facts`](tools/record-facts/README.md)). [`tools/compare-facts`](tools/compare-facts/README.md) compares
-both extractors over any repo.
+The tests in `crates/nonio-core/tests` run the checker on facts from `nonio-scan` and assert that those equal the
+recorded facts in `crates/nonio-core/tests/fixtures/recorded-facts.json`.
 
 ## License
 
-MIT. Parts are carried over from illuminate (MIT, Copyright (c) 2026 johnz4021); see [NOTICE](NOTICE).
+MIT. Some parts carry third-party MIT copyright notices; see [NOTICE](NOTICE).

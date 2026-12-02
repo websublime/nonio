@@ -1,6 +1,4 @@
-//! Making a map with a scripted model against a copy of the care app. Ported from the `makeMap` tests in
-//! `packages/server/test/workflows.test.ts`, "a map with a proposal" in `proposals.test.ts`, and the journey tests in
-//! `journeys.test.ts`.
+//! Making a map with a scripted model against a copy of the care app.
 
 mod common;
 

@@ -1,5 +1,4 @@
-//! Entry points from package.json: `bin`, `main`, and `scripts` that run a source file. Ported from
-//! `facts/entries.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
+//! Entry points from package.json: `bin`, `main`, and `scripts` that run a source file.
 
 use std::collections::HashMap;
 use std::fs;
@@ -42,7 +41,7 @@ static ENV: LazyLock<Regex> = LazyLock::new(|| js(r"^\w+="));
 static SEP: LazyLock<Regex> = LazyLock::new(|| js(r"&&|\|\||[;|&]"));
 static BUILT: LazyLock<Regex> = LazyLock::new(|| js(r"(^|/)(?:dist|build|lib|out)/"));
 
-/// The parts of a package.json read here. Objects keep their order (the original walks them in insertion order).
+/// The parts of a package.json read here. Objects keep their order (they are walked in insertion order).
 #[derive(Deserialize)]
 struct Pkg {
     name: Option<Value>,

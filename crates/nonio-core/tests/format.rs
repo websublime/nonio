@@ -1,5 +1,4 @@
 //! The map format: shape validation, defaults, and references between areas, boxes, arrows, absences and tour stops.
-//! Ported from `packages/core/test/format.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 
@@ -168,17 +167,17 @@ fn a_timeline_is_the_same_format_and_no_other_view_is_accepted() {
 }
 
 #[test]
-fn reads_the_original_care_app_map() {
-    // D22: a single-root map is the original's format.
+fn reads_the_care_app_map() {
+    // D22: a single-root map is version 1.
     let map = load(&map_json());
     assert_eq!(map.nodes.len(), 8);
     assert_eq!(parse_map(&map.to_value()).unwrap(), map);
 }
 
-// Not in the original: roots (D19).
+// Roots (D19).
 
 #[test]
-fn a_map_may_name_its_one_root_and_without_roots_is_the_originals_format() {
+fn a_map_may_name_its_one_root_and_without_roots_is_version_1() {
     let mut m = minimal();
     assert_eq!(parse_map(&m).unwrap().roots, None);
     assert!(!parse_map(&m).unwrap().to_value().as_object().unwrap().contains_key("roots"));

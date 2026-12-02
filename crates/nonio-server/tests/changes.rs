@@ -1,6 +1,6 @@
 //! A map of a change, on the server side: the model is told what differs from the last commit, and the commit a map
-//! names is pinned. Ported from `packages/server/test/changes.test.ts` (the parts about the head start and making the
-//! map; answering on such a map comes with the explainer).
+//! names is pinned. The head start and making the
+//! map; answering on such a map is in the explainer tests.
 
 mod common;
 

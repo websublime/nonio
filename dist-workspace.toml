@@ -12,7 +12,7 @@ install-path = "CARGO_HOME"
 install-updater = false
 pr-run-mode = "plan"
 publish-jobs = ["./publish-npm"]
-# NOTICE carries illuminate's copyright for the parts ported from it (D02).
+# NOTICE carries the MIT copyright notices of third-party code (D02).
 include = ["NOTICE"]
 github-build-setup = "../build-setup.yml"
 

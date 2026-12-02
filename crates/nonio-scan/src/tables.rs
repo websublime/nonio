@@ -1,5 +1,4 @@
-//! Table reads in code, and the tables `.sql` schema files define. Text-based like the write adapters. Ported from
-//! `facts/tables.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
+//! Table reads in code, and the tables `.sql` schema files define. Text-based like the write adapters.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

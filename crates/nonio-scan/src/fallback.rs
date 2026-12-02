@@ -1,5 +1,4 @@
-//! The regex reader for source that doesn't parse (a file mid-edit). Ported from `facts/regex.ts` of illuminate
-//! (MIT, Copyright (c) 2026 johnz4021).
+//! The regex reader for source that doesn't parse (a file mid-edit).
 
 use std::sync::LazyLock;
 

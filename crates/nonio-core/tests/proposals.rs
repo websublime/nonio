@@ -1,6 +1,5 @@
 //! Proposals: what a map suggests adding, changing or removing, drawn on top of the code as it is. The map says what
 //! is proposed; where each proposal stands is computed from the repo, like every other status.
-//! Ported from `packages/core/test/proposals.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 mod common;
 

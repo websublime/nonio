@@ -1,7 +1,7 @@
-//! Regular expressions written the way the original writes them (JavaScript syntax, with lookbehind, lookahead and
+//! Regular expressions written in JavaScript syntax ( with lookbehind, lookahead and
 //! backreferences), compiled with `fancy-regex`. `\w` is made ASCII, as it is in JavaScript. `\b` stays Unicode-aware
 //! (fancy-regex can't turn Unicode off inline, and spelling it as lookarounds would make every pattern backtrack), so
-//! next to a non-ASCII letter (`ñdb.get`) a word boundary can differ from the original's.
+//! next to a non-ASCII letter (`ñdb.get`) a word boundary can differ from JavaScript's.
 
 use fancy_regex::{Captures, Regex, RegexBuilder};
 
@@ -34,7 +34,7 @@ fn ascii_words(src: &str) -> String {
     out
 }
 
-/// A pattern of the original. Panics on a pattern that doesn't compile: they are all constants.
+/// A pattern in JavaScript syntax. Panics on a pattern that doesn't compile: they are all constants.
 pub fn js(src: &str) -> Regex {
     try_js(src, false).unwrap_or_else(|| panic!("bad pattern {src}"))
 }

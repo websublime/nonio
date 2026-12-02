@@ -3,8 +3,6 @@
 //! notes on lines of code are checked, and the map lights up what it is about. What the agent gets back to post is the
 //! checked answer, with the code its notes point at read again now, as Markdown code blocks with line numbers. The
 //! agent is told to post it unchanged; that is an instruction, not something nonio can enforce.
-//!
-//! Ported from `packages/server/src/reply.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 
 use std::path::Path;
 

@@ -1,5 +1,4 @@
-//! The import/export record and table writes of one file. Ported from `facts/record.ts` of illuminate (MIT,
-//! Copyright (c) 2026 johnz4021); the record is built from oxc's module record the way `oxc-parser`'s JavaScript
+//! The import/export record and table writes of one file. The record is built from oxc's module record the way `oxc-parser`'s JavaScript
 //! binding presents it (`staticImports`, `staticExports`, `dynamicImports`).
 
 use std::collections::HashMap;
@@ -84,13 +83,13 @@ fn literal(text: &str) -> Option<&str> {
     ok.then_some(inner)
 }
 
-/// Parse `source` with oxc as the original does (`preserveParens`, language from the file name).
+/// Parse `source` with oxc (`preserveParens`, language from the file name).
 pub fn parse<'a>(allocator: &'a Allocator, path: &str, source: &'a str) -> ParserReturn<'a> {
     let source_type = SourceType::from_path(parse_name(path)).unwrap_or_default();
     Parser::new(allocator, source, source_type).parse()
 }
 
-/// Whether the parse is clean: the original treats any diagnostic as a syntax error.
+/// Whether the parse is clean: any diagnostic counts as a syntax error.
 pub fn clean(ret: &ParserReturn<'_>) -> bool {
     !ret.panicked() && !ret.diagnostics.has_errors() && !ret.diagnostics.has_warnings()
 }

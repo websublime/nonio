@@ -6,8 +6,6 @@
 //!   and the element is part of it;
 //! - a wireframe draws one of the map's pages: each region's file must be the page's file or one it brings in, and
 //!   each element's text must be in its region's file. The layout is not checked.
-//!
-//! Ported from `packages/core/src/screens.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;

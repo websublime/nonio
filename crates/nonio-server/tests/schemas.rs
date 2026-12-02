@@ -1,4 +1,4 @@
-//! The output schemas, recorded from the original, and how output is checked against them.
+//! The output schemas, and how output is checked against them.
 
 use std::path::Path;
 
@@ -24,7 +24,7 @@ fn takes_the_care_app_map_and_says_what_is_wrong_with_one_that_is_not() {
 }
 
 #[test]
-fn leaves_out_what_the_original_strips_so_structured_output_takes_them() {
+fn leaves_out_what_is_stripped_so_structured_output_takes_them() {
     for s in [&MAP, &MAP_PATCH, &ANSWER, &QUICK_ANSWER] {
         let text = s.json.to_string();
         for k in ["\"$schema\"", "\"$id\"", "\"pattern\"", "\"default\"", "\"format\""] {

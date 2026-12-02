@@ -1,7 +1,6 @@
 //! A whole repo's facts, for the head start and for suggesting real names in a repair round. The checker extracts
 //! facts on demand, per file; this reads every file the backends know once.
 //!
-//! Ported from `scanRepoFacts` in `packages/facts/src/scan.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE.
 //! nonio's backends also read Vue, Java and Kotlin; Go has no facts yet.
 
 use std::collections::{HashMap, HashSet};

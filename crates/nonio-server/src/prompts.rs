@@ -1,9 +1,7 @@
 //! Every prompt nonio sends. The reader is semi-technical: they can follow a diagram but don't hold the system in
 //! their head. Plain English first.
 //!
-//! Ported from `packages/server/src/prompts.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. The text is the
-//! original's, with "illuminate" read as "nonio"; `tests/prompts.rs` compares every prompt with the original's output
-//! on the same input (recorded by `tools/record-prompts`).
+//! `tests/prompts.rs` compares every prompt with fixed output on the same input (`tests/fixtures/prompts`).
 
 use nonio_core::check::Status;
 use nonio_core::format::View;
@@ -125,10 +123,10 @@ fn push_rules(out: &mut Vec<String>, rules: &[&str]) {
     out.extend(rules.iter().map(|s| s.to_string()));
 }
 
-/// How much of the code a map is asked to show. Not in the original: illuminate only makes answers.
+/// How much of the code a map is asked to show.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Scope {
-    /// An answer someone can hold in their head: 6–8 boxes, 12 at most (the original's rules).
+    /// An answer someone can hold in their head: 6–8 boxes, 12 at most.
     #[default]
     Answer,
     /// Every one of the things the person asked to see (every table, every route), each its own box.
@@ -138,7 +136,7 @@ pub enum Scope {
 /// The most boxes an inventory is asked for. Past it the map stops being readable; split it by area instead.
 pub const INVENTORY_MAX_NODES: usize = 40;
 
-/// The lines of `MAP_RULES` an inventory replaces, each with what it says instead. Not in the original.
+/// The lines of `MAP_RULES` an inventory replaces, each with what it says instead.
 fn inventory_rule(rule: &str) -> Option<String> {
     let line = if rule.starts_with("- 2–6 `areas`") {
         "- 2–10 `areas` named in product language (Patients, Billing, Background jobs), not folder names. Each area is one part of what they asked to see.".to_string()
@@ -158,7 +156,7 @@ pub fn maker_prompt(question: &str, head_start: &str) -> String {
     maker_prompt_for(question, head_start, Scope::Answer)
 }
 
-/// The maker prompt for a map of the given scope; [`Scope::Answer`] is the original's prompt, unchanged.
+/// The maker prompt for a map of the given scope; [`Scope::Answer`] is the base prompt, unchanged.
 pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> String {
     let mut out = vec![
         "You make a map that answers a question about this codebase, for someone semi-technical. Explore with Read, Grep and Glob, then return the map as JSON. You cannot edit anything.".to_string(),

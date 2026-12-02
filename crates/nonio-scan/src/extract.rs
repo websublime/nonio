@@ -1,5 +1,4 @@
-//! Facts for one TS/JS file (or Vue SFC, see [`crate::vue`]): one oxc parse, one walk. Ported from `extract` in `facts/extract.ts` of illuminate (MIT,
-//! Copyright (c) 2026 johnz4021).
+//! Facts for one TS/JS file (or Vue SFC, see [`crate::vue`]): one oxc parse, one walk.
 
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -82,7 +81,7 @@ pub fn extract(path: &str, source: &str, ctx: &ExtractContext<'_>) -> (FileFacts
 
     let code = if parsed { mask_comments(text, &comment_spans(&ret)) } else { text.to_string() };
     let walk_ctx = Context { resolve: ctx.resolve, record_of: ctx.record_of };
-    // The original counts the size in UTF-16 units.
+    // The size is counted in UTF-16 units.
     let walk = parsed && source.encode_utf16().count() <= BULK_MIN && !is_minified(source);
     let scoping = walk.then(|| SemanticBuilder::new().build(&ret.program).semantic.into_scoping());
     let mut w = Walker::new(path, source, &walk_ctx, &record, scoping.as_ref()).with_template(template);

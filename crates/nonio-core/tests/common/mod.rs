@@ -1,4 +1,4 @@
-//! Shared by the ported tests: the care-app fixture, recorded facts, temporary copies and git.
+//! Shared by the tests: the care-app fixture, recorded facts, temporary copies and git.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -49,9 +49,8 @@ pub fn item<'a>(m: &'a mut Value, list: &str, id: &str) -> &'a mut Value {
     m[list].as_array_mut().unwrap().iter_mut().find(|x| x["id"] == id).unwrap_or_else(|| panic!("no {list} {id}"))
 }
 
-/// Facts recorded from illuminate's own extractor while its core tests ran (see tools/record-facts). Keyed by path
-/// and the SHA-256 of the content, so a test that changes a file finds the facts of exactly that text. A file the
-/// recording doesn't have fails the test: the Rust tests must read the same code the original tests read.
+/// Recorded facts (`fixtures/recorded-facts.json`), keyed by path and the SHA-256 of the content, so a test that
+/// changes a file finds the facts of exactly that text. A file the recording doesn't have fails the test.
 pub struct Recorded {
     by_file: HashMap<String, HashMap<String, FileFacts>>,
 }
@@ -77,8 +76,8 @@ impl Extractor for Recorded {
     }
 }
 
-/// nonio's own oxc backend, checked against the recording: every file a test reads must give exactly the facts
-/// illuminate's extractor gave for the same text. The checker then runs on the oxc facts.
+/// nonio's own oxc backend, checked against the recording: every file a test reads must give exactly the recorded
+/// facts for the same text. The checker then runs on the oxc facts.
 pub struct Oxc {
     recorded: Recorded,
     oxc: nonio_scan::OxcExtractor,

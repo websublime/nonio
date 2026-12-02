@@ -1,5 +1,4 @@
-//! Table reads and `.sql` schema tables. Ported from `packages/facts/test/tables.test.ts` of illuminate (MIT,
-//! Copyright (c) 2026 johnz4021).
+//! Table reads and `.sql` schema tables.
 
 use nonio_scan::{extract_facts, find_reads, parse_sql_tables, ExtractContext};
 

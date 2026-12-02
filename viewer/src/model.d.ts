@@ -1,5 +1,5 @@
-// Types of what the nonio server sends the page, matching the Rust types' JSON. Generated once from nonio's
-// packages/core and packages/server types (dts-bundle-generator); kept in step with the Rust structs since.
+// Types of what the nonio server sends the page, matching the Rust types' JSON. Generated once with
+// dts-bundle-generator; kept in step with the Rust structs since.
 import type { z } from 'zod';
 
 

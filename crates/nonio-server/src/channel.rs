@@ -18,9 +18,7 @@
 //!
 //! Only the person's browser can start work, and the page needs nonio's token.
 //!
-//! Ported from `packages/server/src/channel.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. What differs: the
-//! original tells only Codex from Claude Code; nonio asks the host profile, and a client it doesn't know gets the base
-//! protocol. The instructions are written for the client that connected (it names itself in `initialize`, before
+//! nonio asks the host profile, and a client it doesn't know gets the base protocol. The instructions are written for the client that connected (it names itself in `initialize`, before
 //! they are sent). Update notices wait for nonio's distribution to be settled.
 
 use std::collections::HashMap;

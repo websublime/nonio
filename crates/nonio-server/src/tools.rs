@@ -1,4 +1,4 @@
-//! The MCP tools' names (D29: the original's verbs with the `nonio_` prefix; closes Q05).
+//! The MCP tools' names (D29: verbs with the `nonio_` prefix; closes Q05).
 
 pub const MAP: &str = "nonio_map";
 pub const SUBMIT: &str = "nonio_submit";

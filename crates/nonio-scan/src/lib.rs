@@ -1,8 +1,7 @@
 //! Extraction backends of nonio: facts from source code, behind the [`Extractor`] trait of `nonio-facts` (D12).
 //!
-//! [`OxcExtractor`] reads TS, JS, JSX and TSX with oxc (D13), and `.sql` schema files, the way illuminate's extractor
-//! does (MIT, Copyright (c) 2026 johnz4021): the same symbol ids, hashes, calls, routes, entries, table reads and
-//! writes. Calls are resolved by scope and import only (`syntactic`); a call resolved by name alone is never made
+//! [`OxcExtractor`] reads TS, JS, JSX and TSX with oxc (D13), and `.sql` schema files:
+//! symbol ids, hashes, calls, routes, entries, table reads and writes. Calls are resolved by scope and import only (`syntactic`); a call resolved by name alone is never made
 //! (D16).
 //!
 //! Vue single-file components are read with the same backend (D28): the `<script>` blocks in place and the template
@@ -65,9 +64,9 @@ fn other_backend(path: &str) -> bool {
 
 /// Facts for TS/JS files (and `.sql` schemas) of one repo, read with oxc. Java, Kotlin, Python and Go files get
 /// `None` (another backend reads them); any other file is read as TS/JS and, when it doesn't parse, through the
-/// regex fallback, as in the original.
+/// regex fallback.
 ///
-/// Module resolution reads the repo on disk at `root` (tsconfig, package.json, workspaces), as the original does for
+/// Module resolution reads the repo on disk at `root` (tsconfig, package.json, workspaces), as it does for
 /// both the working tree and an earlier commit; files the [`RepoView`] has but the disk doesn't resolve through
 /// relative paths and tsconfig `paths`.
 pub struct OxcExtractor {

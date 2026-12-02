@@ -1,5 +1,4 @@
-//! Fixes: proposed, applied only on approval, connected on the map, undone. Ported from the `fixes` tests in
-//! `packages/server/test/workflows.test.ts`.
+//! Fixes: proposed, applied only on approval, connected on the map, undone.
 
 mod common;
 

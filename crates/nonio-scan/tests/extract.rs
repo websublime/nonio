@@ -1,5 +1,4 @@
 //! Fact extraction for TS/JS: symbols, calls, routes and entries, write adapters, large and broken files.
-//! Ported from `packages/facts/test/extract.test.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -234,7 +233,7 @@ fn lets_a_nested_function_shadow_a_top_level_one_and_leaves_a_name_declared_twic
 }
 
 /// D16: an edge found by name alone never backs a fact. A parameter or local variable that only shares its name with
-/// an import or a top-level symbol is not that symbol (illuminate links these by name).
+/// an import or a top-level symbol is not that symbol.
 #[test]
 fn never_links_a_parameter_or_local_variable_to_an_import_or_top_level_symbol_of_the_same_name() {
     let f = facts(

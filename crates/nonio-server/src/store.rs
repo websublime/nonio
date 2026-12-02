@@ -2,10 +2,6 @@
 //! against their own copy of the code when they open them. Each file also keeps the questions asked on the map with
 //! their answers, and where each proposed fix stands, so a reopened map still has its conversation.
 //!
-//! Ported from `packages/server/src/store.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. The original moves an
-//! older `.codemap/` folder over once; nonio has no older folder, and leaves the original's `.illuminate/` alone, so
-//! both tools can be used on one repo.
-//!
 //! When the repo refuses writes (an agent running nonio in a sandbox: Cursor lets its MCP servers write only to
 //! `/tmp`), maps are kept aside in a folder of nonio's own under `/tmp`, one per repo, so the map still opens. They
 //! don't survive a restart and aren't shared; `kept_aside` says where they are.

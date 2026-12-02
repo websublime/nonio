@@ -1,4 +1,4 @@
-//! Host profiles. The original only tells Codex from Claude Code (`hostOf` in host.ts); these tests are new.
+//! Host profiles.
 
 use std::time::Duration;
 

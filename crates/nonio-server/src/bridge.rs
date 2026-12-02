@@ -10,9 +10,7 @@
 //! A request can go unheard: no listening call is open and the announcement went nowhere. So a request nobody has
 //! picked up says so on the map after the host's `nudge`, and gives up after `give_up` rather than wait forever.
 //!
-//! Ported from `packages/server/src/bridge.ts` (MIT, Copyright (c) 2026 johnz4021); see NOTICE. Two changes: output is
-//! validated by a function the request carries (the original looks the schema up in a table), and the host is a
-//! [`HostProfile`] rather than "Claude Code unless Codex".
+//! Output is validated by a function the request carries, and the host is a [`HostProfile`].
 
 use std::fmt;
 use std::future::Future;

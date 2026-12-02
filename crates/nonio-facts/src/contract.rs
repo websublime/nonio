@@ -1,9 +1,8 @@
 //! Per-file facts shared by the extractors and everything downstream (the checker, explorer hints).
 //!
-//! Ported from `packages/facts/src/contracts/facts.ts` of illuminate (MIT, Copyright (c) 2026 johnz4021).
 //! Ids never contain line numbers, so they stay stable across edits that shift code.
 //!
-//! One deliberate difference from the original: [`Span`] offsets are UTF-8 byte offsets into the file text
+//! [`Span`] offsets are UTF-8 byte offsets into the file text
 //! (what Rust strings and oxc use), not UTF-16 offsets.
 
 use serde::{Deserialize, Serialize};

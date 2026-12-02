@@ -1,14 +1,13 @@
 //! Which coding agent does nonio's model work, and what that changes (03-arquitetura, "Perfil de capacidades do
-//! host"). The original (`packages/server/src/host.ts`) tells only Codex from "everything else", and treats everything
-//! else as Claude Code; nonio keeps a profile of capabilities per host and puts an unknown client on the base protocol
+//! host"). nonio keeps a profile of capabilities per host and puts an unknown client on the base protocol
 //! (D07): short calls, carrying on with `nonio_next`, questions asked in the chat, long requests in parts.
 //!
 //! What each value rests on:
 //! - Claude Code: background calls that wake the session, 90 s per call, `listen` up to 25 min, no cut-off on output
-//!   (the original's code). It names itself `claude-code` in `initialize` (read in the Claude Code 2.1.332 binary, not
+//!   It names itself `claude-code` in `initialize` (read in the Claude Code 2.1.332 binary, not
 //!   yet seen on the wire).
 //! - Codex: no wake, 60 s tool timeout so nothing waits past 40 s, output cut near 10k tokens so requests come in parts
-//!   of 28 000 characters, the start folder isn't always the project's (the original's code). It names itself
+//!   of 28 000 characters, the start folder isn't always the project's. It names itself
 //!   `codex-mcp-client`.
 //! - Cursor: not measured yet (Q06, phase 0). Until it is, it gets the base protocol's values; the name it sends is not
 //!   known, so it is recognised only when forced with `NONIO_HOST=cursor`.

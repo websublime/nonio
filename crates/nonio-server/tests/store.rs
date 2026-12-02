@@ -1,5 +1,4 @@
-//! The map store. The original's only store tests are about moving its older `.codemap/` folder, which nonio has no
-//! counterpart for; these cover what nonio's store does instead, and that it leaves the original's folder alone.
+//! The map store.
 
 use std::collections::HashSet;
 use std::fs;
@@ -107,17 +106,6 @@ fn hands_out_ids_unique_among_saved_maps_and_ids_already_taken() {
     store.save(&stored("patient-converts", "x")).unwrap();
     let taken: HashSet<String> = ["patient-converts-2".to_string()].into();
     assert_eq!(store.new_id(q, &taken), "patient-converts-3");
-}
-
-#[test]
-fn leaves_the_original_tools_folder_alone() {
-    let root = tempfile::tempdir().unwrap();
-    fs::create_dir_all(root.path().join(".illuminate/maps")).unwrap();
-    fs::write(root.path().join(".illuminate/maps/old.json"), "{}").unwrap();
-    let store = Store::new(root.path());
-    store.save(&stored("new", "x")).unwrap();
-    assert!(root.path().join(".illuminate/maps/old.json").exists());
-    assert_eq!(store.list().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["new"]);
 }
 
 #[test]

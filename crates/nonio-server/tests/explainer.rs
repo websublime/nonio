@@ -1,5 +1,4 @@
-//! Answering on a map, with a scripted model against a copy of the care app. Ported from the `answer` tests in
-//! `packages/server/test/workflows.test.ts` and "a proposal in an answer" in `proposals.test.ts`.
+//! Answering on a map, with a scripted model against a copy of the care app.
 
 mod common;
 

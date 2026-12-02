@@ -1,4 +1,4 @@
-//! The head start, ported from `packages/server/test/hints.test.ts`, and compared with the original's on the care
+//! The head start, and compared with the recorded one on the care
 //! app (`tests/fixtures/prompts/head-start.txt`).
 
 mod common;
@@ -10,7 +10,7 @@ use nonio_server::hints::head_start;
 use pretty_assertions::assert_eq;
 
 #[test]
-fn is_the_originals_on_the_care_app() {
+fn is_the_recorded_one_on_the_care_app() {
     let root = copy_care_app();
     assert_eq!(head_start(root.path()).text, fs::read_to_string(fixtures().join("prompts/head-start.txt")).unwrap());
 }

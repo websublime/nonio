@@ -1,5 +1,4 @@
-//! Every prompt against the original's own output on the same input. The fixtures in `tests/fixtures/prompts` were
-//! written by illuminate's prompt functions (see `tools/record-prompts`), with "illuminate" read as "nonio".
+//! Every prompt against fixed output on the same input (`tests/fixtures/prompts`).
 
 mod common;
 
@@ -21,14 +20,14 @@ fn strings(v: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_maker_prompt_is_the_originals() {
+fn the_maker_prompt_is_the_recorded_one() {
     let p =
         maker_prompt("What happens when a patient converts?", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
     assert_eq!(p, golden("maker"));
 }
 
 #[test]
-fn the_repair_prompts_are_the_originals() {
+fn the_repair_prompts_are_the_recorded_ones() {
     assert_eq!(
         shape_repair_prompt(&strings(&["nodes: Required", "edges.0.from: Expected string"])),
         golden("shape-repair")
@@ -46,7 +45,7 @@ fn broken() -> (nonio_core::CodeMap, nonio_core::CheckReport, tempfile::TempDir)
 }
 
 #[test]
-fn the_evidence_repair_prompt_is_the_originals_with_and_without_suggested_names() {
+fn the_evidence_repair_prompt_is_the_recorded_one_with_and_without_suggested_names() {
     let (_, report, _root) = broken();
     let symbols_in = |file: &str| -> Vec<String> {
         if file.ends_with("routes.ts") {
@@ -60,7 +59,7 @@ fn the_evidence_repair_prompt_is_the_originals_with_and_without_suggested_names(
 }
 
 #[test]
-fn the_answer_prompts_are_the_originals() {
+fn the_answer_prompts_are_the_recorded_ones() {
     let root = copy_care_app();
     let map = care_map();
     let report = check_map(&map, root.path());
@@ -90,7 +89,7 @@ fn the_answer_prompts_are_the_originals() {
     assert_eq!(explainer_prompt(&bmap, &breport, &[], "Is it right?", "", false, &[]), golden("explainer-broken"));
 }
 
-// The original's prompt tests (arrows, branches, routes, timeline, journeys), on the rules themselves.
+// Prompt tests (arrows, branches, routes, timeline, journeys), on the rules themselves.
 
 #[test]
 fn tells_the_maker_a_label_reads_from_the_box_it_leaves_and_to_say_who_does_the_next_step() {
@@ -115,7 +114,7 @@ fn empty_report() -> nonio_core::CheckReport {
 }
 
 #[test]
-fn an_inventory_s_prompt_is_the_original_with_only_the_size_rules_changed() {
+fn an_inventory_s_prompt_is_the_answer_prompt_with_only_the_size_rules_changed() {
     let (q, hints) = ("Show me every table", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
     let answer = maker_prompt_for(q, hints, Scope::Answer);
     assert_eq!(answer, maker_prompt(q, hints));

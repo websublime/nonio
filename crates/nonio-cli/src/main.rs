@@ -3,8 +3,7 @@
 //! Options: --repo <dir> (default: the host's project folder, else the current one unless it is the plugin's own)
 //!          --port <n> (default 4317)
 //!
-//! After `packages/server/src/cli.ts` and `runChannel` in `packages/server/src/channel.ts` (MIT, Copyright (c) 2026
-//! johnz4021); see NOTICE. nonio has only the MCP command: the maps are made by the agent's own model.
+//! nonio has only the MCP command: the maps are made by the agent's own model.
 
 use std::io::IsTerminal;
 use std::path::PathBuf;

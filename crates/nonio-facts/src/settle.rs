@@ -1,5 +1,4 @@
-//! Settling calls against the symbols that exist. Ported from `settleCalls` and `symbolNames` in illuminate
-//! (MIT, Copyright (c) 2026 johnz4021).
+//! Settling calls against the symbols that exist.
 
 use std::collections::{HashMap, HashSet};
 
