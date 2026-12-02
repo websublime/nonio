@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/nonio-facts", "crates/nonio-scan", "crates/nonio-core", "crates/nonio-server", "crates/nonio-cli"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 rust-version = "1.97"
 license = "MIT"
