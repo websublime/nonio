@@ -7,5 +7,11 @@
   "repository": "https://github.com/websublime/nonio",
   "license": "MIT",
   "keywords": ["architecture", "code-review", "diagram", "onboarding", "mcp"],
-  "logo": "assets/logo.svg"
+  "logo": "assets/logo.svg",
+  "mcpServers": {
+    "nonio": {
+      "command": "node",
+      "args": ["${CURSOR_PLUGIN_ROOT}/bin/nonio-mcp.mjs"]
+    }
+  }
 }

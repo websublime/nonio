@@ -51,11 +51,18 @@ the `nonio` skill, plus `.cursor-plugin/plugin.json` for Cursor and `.claude-plu
 host starts the same server, `npx -y @websublime/nonio@<version> mcp`, so the plugin needs Node and npm, and npm decides
 where the package comes from: the public npm registry, or an internal one when the `@websublime` scope points there.
 
+Cursor is the exception: `.cursor-plugin/plugin.json` runs `plugin/bin/nonio-mcp.mjs`, which starts an installed
+`nonio` of the plugin's version and falls back to `npx` only without one (`NONIO_BIN` names a binary to use instead).
+Cursor can run MCP servers in a sandbox that writes only to `/tmp` and may block the network, so `npx` can't fetch the
+package there. Install it once outside Cursor, `npm i -g @websublime/nonio@<version>`, and the plugin starts it. In
+the sandbox nonio keeps maps in `/tmp/nonio` and can't apply fixes (D32); a Cursor team admin can let it run without
+the sandbox under Team Settings, MCP.
+
 The repo is a marketplace for each host that installs plugins from git:
 
 | Host | Reads | Install |
 | --- | --- | --- |
-| Cursor | `plugin.json`, `mcp.json`, `.cursor-plugin/` | Import this repo (or a mirror) as a team marketplace; it lists `.cursor-plugin/marketplace.json`. Locally: copy `plugin/` to `~/.cursor/plugins/local/nonio` and reload the window. |
+| Cursor | `plugin.json`, `.cursor-plugin/` (its servers override `mcp.json`) | Import this repo (or a mirror) as a team marketplace; it lists `.cursor-plugin/marketplace.json`. Locally: copy `plugin/` to `~/.cursor/plugins/local/nonio` and reload the window. |
 | Claude Code | `.claude-plugin/` | `/plugin marketplace add websublime/nonio`, then `/plugin install nonio@nonio`. |
 | Codex | `plugin.json`, `mcp.json` | `codex plugin marketplace add websublime/nonio` (Codex reads `.claude-plugin/marketplace.json`). |
 | GitHub Copilot (VS Code, Copilot CLI) | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, or add the repo as a plugin source in VS Code. |

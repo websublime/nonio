@@ -88,8 +88,12 @@ fn the_cursor_manifest_matches_and_the_marketplace_lists_it() {
     for k in ["name", "version", "author", "homepage", "repository", "license", "keywords"] {
         assert_eq!(cursor[k], base[k], ".cursor-plugin/plugin.json: {k} differs from plugin.json");
     }
-    // Cursor reads `mcp.json` at the plugin root for both formats; declaring servers here would override it.
-    assert!(cursor.get("mcpServers").is_none());
+    // Servers declared here override the portable `mcp.json` in Cursor: the launcher prefers an installed `nonio`,
+    // since Cursor's sandbox can keep `npx` from fetching the package (2026-12-02).
+    let server = &cursor["mcpServers"]["nonio"];
+    assert_eq!(server["command"], "node");
+    assert_eq!(server["args"], serde_json::json!(["${CURSOR_PLUGIN_ROOT}/bin/nonio-mcp.mjs"]));
+    assert!(repo().join("plugin/bin/nonio-mcp.mjs").is_file());
     assert!(repo().join("plugin").join(cursor["logo"].as_str().unwrap()).is_file());
 
     let market = json(".cursor-plugin/marketplace.json");
@@ -149,4 +153,33 @@ fn the_version_the_skill_asks_for_is_what_the_binary_prints() {
     let out = Command::new(env!("CARGO_BIN_EXE_nonio")).arg("--version").output().unwrap();
     assert!(out.status.success());
     assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), format!("nonio {VERSION}"));
+}
+
+/// The launcher Cursor runs starts an installed `nonio` of the plugin's version, here the one this test built.
+#[test]
+fn the_launcher_starts_an_installed_nonio_of_this_version() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("no node: skipped");
+        return;
+    }
+    let mut child = Command::new("node")
+        .arg(repo().join("plugin/bin/nonio-mcp.mjs"))
+        .env("NONIO_BIN", env!("CARGO_BIN_EXE_nonio"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(stdin, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18","capabilities":{{}},"clientInfo":{{"name":"t","version":"1"}}}}}}"#).unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let reply: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(reply["result"]["serverInfo"]["version"], VERSION, "{line}");
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(log.contains(&format!("nonio launcher: starting {} ({VERSION})", env!("CARGO_BIN_EXE_nonio"))), "{log}");
 }
