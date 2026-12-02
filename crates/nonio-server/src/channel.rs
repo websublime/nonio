@@ -43,6 +43,7 @@ use tokio_util::sync::CancellationToken;
 use crate::bridge::{Bridge, BridgeOptions, BridgeRequest};
 use crate::explainer::{Answer, OfferStatus};
 use crate::host::{host_of, HostProfile, HOST_ENV};
+use crate::prompts::{Scope, INVENTORY_MAX_NODES};
 use crate::reply::chat_reply;
 use crate::request::{parts_of, request_text};
 use crate::screens::{capture, list_screens, CaptureTarget, ScreenScan, Shooter};
@@ -172,6 +173,7 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "question": { "type": "string", "maxLength": 300, "description": "The person's question, in their own words (300 characters at most)." },
+                    "inventory": { "type": "boolean", "description": format!("Only when the person asks to see every one of something (all the tables, every route, the whole schema): map each as its own box, up to {INVENTORY_MAX_NODES}. Leave it out for any other question; a map is normally a short answer of 6–12 boxes.") },
                     "repo": repo,
                 },
                 "required": ["question"],
@@ -577,7 +579,12 @@ impl Channel {
                     return Ok(error("Pass the person's question."));
                 }
                 let server = self.server_for(&self.root_of(s("repo"))?).await?;
-                let id = server.start_map(&question).map_err(|e| e.message)?;
+                let scope = if args.get("inventory").and_then(Value::as_bool) == Some(true) {
+                    Scope::Inventory
+                } else {
+                    Scope::Answer
+                };
+                let id = server.start_map_with(&question, scope).map_err(|e| e.message)?;
                 let url = server.page_url(Some(&id));
                 // A host with a browser beside the chat opens the map there itself.
                 if !host.inline_browser {

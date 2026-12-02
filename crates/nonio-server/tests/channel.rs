@@ -548,3 +548,43 @@ async fn started_in_a_plugin_s_folder_it_maps_only_the_repo_a_call_names() {
     assert_eq!(opened.lock().unwrap().len(), 1);
     s.close().await;
 }
+
+/// The whole first request a `nonio_map` call hands back, every part of it.
+async fn whole_request(s: &Session, first: &Called) -> String {
+    let id = request_id(&first.text);
+    let mut text = first.text.clone();
+    if let Some(c) = Regex::new(r"part 1 of (\d+)").unwrap().captures(&first.text) {
+        let total: usize = c[1].parse().unwrap();
+        for _ in 2..=total {
+            text.push_str(&s.call("nonio_more", json!({ "request_id": id })).await.text);
+        }
+    }
+    text
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn makes_an_inventory_only_when_the_call_asks_for_one() {
+    let dir = copy_care_app();
+    let root = dir.path().to_string_lossy().to_string();
+    let s = Session::start(options(dir.path()), "some-other-agent").await;
+    let tools = s.client.peer().list_all_tools().await.unwrap();
+    let map = tools.iter().find(|t| t.name == "nonio_map").unwrap();
+    let inventory = &map.input_schema["properties"]["inventory"];
+    assert_eq!(inventory["type"], "boolean");
+    assert!(inventory["description"].as_str().unwrap().contains("every one of something"));
+    assert!(!map.input_schema["required"].as_array().unwrap().contains(&json!("inventory")));
+
+    let answer =
+        s.call("nonio_map", json!({ "question": "What happens when a patient converts?", "repo": root })).await;
+    let answer = whole_request(&s, &answer).await;
+    assert!(answer.contains("Aim for 6–8 boxes"), "{answer}");
+    assert!(!answer.contains("This map is an inventory"));
+
+    let all = s.call("nonio_map", json!({ "question": "Show me every table", "repo": root, "inventory": true })).await;
+    assert!(!all.is_error, "{}", all.text);
+    let all = whole_request(&s, &all).await;
+    assert!(all.contains("This map is an inventory"), "{all}");
+    assert!(all.contains("up to 40 boxes"));
+    assert!(!all.contains("Aim for 6–8 boxes"));
+    s.close().await;
+}

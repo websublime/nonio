@@ -113,3 +113,18 @@ fn empty_report() -> nonio_core::CheckReport {
     let root = copy_care_app();
     check_map(&care_map(), root.path())
 }
+
+#[test]
+fn an_inventory_s_prompt_is_the_original_with_only_the_size_rules_changed() {
+    let (q, hints) = ("Show me every table", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
+    let answer = maker_prompt_for(q, hints, Scope::Answer);
+    assert_eq!(answer, maker_prompt(q, hints));
+    let inventory = maker_prompt_for(q, hints, Scope::Inventory);
+    let (a, i): (Vec<&str>, Vec<&str>) = (answer.lines().collect(), inventory.lines().collect());
+    assert_eq!(a.len(), i.len());
+    let changed: Vec<(&str, &str)> = a.iter().zip(&i).filter(|(x, y)| x != y).map(|(x, y)| (*x, *y)).collect();
+    let was: Vec<String> = changed.iter().map(|c| c.0.chars().take(20).collect()).collect();
+    assert_eq!(was, ["- 2–6 `areas` named ", "- Aim for 6–8 boxes ", "- When the answer is", "- Before returning, "]);
+    assert!(changed[1].1.contains(&format!("up to {INVENTORY_MAX_NODES} boxes")));
+    assert!(!inventory.contains("12 is a hard ceiling"));
+}

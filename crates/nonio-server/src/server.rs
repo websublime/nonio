@@ -43,7 +43,7 @@ use crate::explainer::{answer, Answer, AnswerOptions, OfferStatus, Selection};
 use crate::fixes::{apply_fix, connect_after_fix, undo_fix, AppliedFix, FixProposal};
 use crate::host::{Asks, PageAgent};
 use crate::maker::{check_map, make_map, MakeOptions};
-use crate::prompts::{EarlierTurn, OtherMap};
+use crate::prompts::{EarlierTurn, OtherMap, Scope};
 use crate::step::ask_about_step;
 use crate::store::{FixStatus, MapMeta, ParentMap, SavedFix, Store, StoredMap};
 
@@ -412,7 +412,12 @@ impl NonioServer {
 
     /// Starts making a map for `question`; returns its id. The map is made in the background.
     pub fn start_map(&self, question: &str) -> Result<String, HttpError> {
-        start_map(&self.inner, question, None)
+        start_map(&self.inner, question, None, Scope::Answer)
+    }
+
+    /// Like [`Server::start_map`], for a map of the given scope (an answer, or an inventory of every one of something).
+    pub fn start_map_with(&self, question: &str, scope: Scope) -> Result<String, HttpError> {
+        start_map(&self.inner, question, None, scope)
     }
 
     /// A question asked in the agent's chat about a map open in the browser: the map named, else the one whose page
@@ -541,7 +546,7 @@ fn with_fix(stored: &StoredMap, fix_id: &str, state: SavedFix) -> BTreeMap<Strin
 
 // ---------------------------------------------------------------- jobs
 
-fn start_map(inner: &Arc<Inner>, question: &str, parent: Option<ParentMap>) -> Result<String, HttpError> {
+fn start_map(inner: &Arc<Inner>, question: &str, parent: Option<ParentMap>, scope: Scope) -> Result<String, HttpError> {
     let q = question.trim().to_string();
     if q.is_empty() {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, "Ask a question to map."));
@@ -573,6 +578,7 @@ fn start_map(inner: &Arc<Inner>, question: &str, parent: Option<ParentMap>) -> R
     tokio::spawn(async move {
         let inner = inner2;
         let mut o = MakeOptions::new(&inner.root, q.clone(), inner.agent.clone());
+        o.scope = scope;
         o.agent_name = inner.page.name.to_string();
         o.on_progress = Some(inner.progress(&map_id, JobKind::Make));
         let made = make_map(o).await.map_err(|e| e.to_string()).and_then(|r| {
@@ -786,6 +792,7 @@ fn take_offer(inner: &Arc<Inner>, map_id: &str, answer_id: &str, choice: Option<
             inner,
             &offer.question,
             Some(ParentMap { map_id: map_id.into(), question: stored.map.question.clone() }),
+            Scope::Answer,
         )?)
     } else {
         None
@@ -1133,7 +1140,7 @@ async fn api(
                 .filter(|p| valid_map_id(p))
                 .and_then(|p| inner.store.get(p))
                 .map(|s| ParentMap { map_id: s.meta.id, question: s.map.question });
-            let id = start_map(inner, str_of(&b, "question"), parent)?;
+            let id = start_map(inner, str_of(&b, "question"), parent, Scope::Answer)?;
             return Ok(json_response(StatusCode::ACCEPTED, &json!({ "id": id })));
         }
         _ => {}
