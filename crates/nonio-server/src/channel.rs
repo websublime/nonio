@@ -28,9 +28,9 @@ use std::time::Duration;
 
 use base64::Engine;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomNotification, Implementation,
-    InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam,
-    ProgressToken, ServerCapabilities, ServerNotification, Tool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomNotification, DiscoverResult,
+    Implementation, InitializeRequestParams, InitializeResult, ListToolsResult, PaginatedRequestParams,
+    ProgressNotificationParam, ProgressToken, ServerCapabilities, ServerNotification, Tool, ToolAnnotations,
 };
 use rmcp::service::{Peer, RequestContext};
 use rmcp::{ErrorData, RoleServer, ServerHandler};
@@ -962,6 +962,51 @@ fn on_event(inner: &Arc<Inner>, root: &Path, e: &ServerEvent) {
     }
 }
 
+/// A file to add the line about who connected to, for a host that doesn't show nonio's log.
+pub const LOG_ENV: &str = "NONIO_LOG";
+
+impl Channel {
+    /// The client said who it is: remember it (it picks the host profile) and the peer (to wake it), and say so once.
+    fn met(&self, client: &Implementation, context: &RequestContext<RoleServer>) {
+        let first = {
+            let mut st = self.inner.lock();
+            st.peer = Some(context.peer.clone());
+            st.client.replace(client.name.clone()).as_deref() != Some(client.name.as_str())
+        };
+        if !first {
+            return;
+        }
+        // To stderr, which hosts show as the server's log (Cursor: Output → MCP Logs, but only for a server that
+        // failed). Says which agent connected, so a host nonio doesn't know yet can be recognised (Q06, Q07). With
+        // `NONIO_LOG` set to a file, the line is added there too, for a host that hides the log.
+        let host = self.inner.host();
+        let line = format!(
+            "nonio {VERSION}: client {:?} {}, as {} ({}), repo {}, cwd {}",
+            client.name,
+            client.version,
+            host.name,
+            if host.wake { "listens on the map" } else { "asks in the chat" },
+            self.inner.o.root.display(),
+            std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_else(|e| e.to_string()),
+        );
+        eprintln!("{line}");
+        if let Some(path) = std::env::var_os(LOG_ENV) {
+            use std::io::Write;
+            let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
+            if let Err(e) = file.and_then(|mut f| writeln!(f, "{line}")) {
+                eprintln!("nonio: couldn't add this to {}: {e}", std::path::Path::new(&path).display());
+            }
+        }
+    }
+
+    /// `met`, from the client's name in a 2026-07-28 request's `_meta`, when it sent one.
+    fn met_from_meta(&self, context: &RequestContext<RoleServer>) {
+        if let Some(client) = context.meta.client_info() {
+            self.met(&client, context);
+        }
+    }
+}
+
 impl ServerHandler for Channel {
     fn get_info(&self) -> InitializeResult {
         let mut experimental = std::collections::BTreeMap::new();
@@ -977,32 +1022,26 @@ impl ServerHandler for Channel {
         request: InitializeRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, ErrorData> {
-        {
-            let mut st = self.inner.lock();
-            st.client = Some(request.client_info.name.clone());
-            st.peer = Some(context.peer.clone());
-        }
         context.peer.set_peer_info(request.clone());
-        // To stderr, which hosts show as the server's log (Cursor: Output → MCP Logs). Says which agent connected,
-        // so a host nonio doesn't know yet can be recognised (Q06).
-        let host = self.inner.host();
-        eprintln!(
-            "nonio {VERSION}: client {:?} {}, as {} ({}), repo {}, cwd {}",
-            request.client_info.name,
-            request.client_info.version,
-            host.name,
-            if host.wake { "listens on the map" } else { "asks in the chat" },
-            self.inner.o.root.display(),
-            std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_else(|e| e.to_string()),
-        );
+        self.met(&request.client_info, &context);
         self.negotiate_initialize(&request)
+    }
+
+    /// MCP 2026-07-28 opens with `server/discover` and no `initialize`: the client says who it is in each request's
+    /// `_meta` instead. Claude Code 2.1.334 and Codex 0.173 both do this with nonio (measured 2026-12-02), so the
+    /// profile and the instructions have to come from there.
+    async fn discover(&self, context: RequestContext<RoleServer>) -> Result<DiscoverResult, ErrorData> {
+        self.met_from_meta(&context);
+        Ok(DiscoverResult::from_server_info(self.supported_protocol_versions().into_owned(), self.get_info()))
     }
 
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
+        // A client may skip `server/discover` when it kept the result from an earlier run.
+        self.met_from_meta(&context);
         Ok(ListToolsResult::with_all_items(tools_for(self.inner.host())))
     }
 
@@ -1011,6 +1050,7 @@ impl ServerHandler for Channel {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        self.met_from_meta(&context);
         let args = request.arguments.clone().unwrap_or_default();
         let r = match self.call(&request.name, &args, &context).await {
             Ok(r) => r,

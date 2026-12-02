@@ -114,3 +114,56 @@ fn started_in_its_plugin_folder_it_asks_for_the_repo() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+/// MCP 2026-07-28 has no `initialize`: the client opens with `server/discover` and names itself in each request's
+/// `_meta`. Claude Code 2.1.334 and Codex 0.173 both talk to nonio this way (measured 2026-12-02), so the host profile
+/// has to come from there: here Claude Code gets its instructions and `nonio_listen`, and the log says who connected.
+#[test]
+fn a_client_that_skips_initialize_still_gets_its_host_profile() {
+    let repo = tempfile::tempdir().unwrap();
+    let log_file = repo.path().join("connected.log");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nonio"))
+        .args(["mcp", "--repo", repo.path().to_str().unwrap(), "--port", "0"])
+        .env_remove("NONIO_HOST")
+        .env("NONIO_LOG", &log_file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": { "name": "claude-code", "title": "Claude Code", "version": "2.1.334" },
+        "io.modelcontextprotocol/clientCapabilities": { "roots": { "listChanged": true } },
+    });
+    let mut send = |v: Value| writeln!(stdin, "{v}").unwrap();
+    let mut read = || -> Value {
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"))
+    };
+
+    send(json!({ "jsonrpc": "2.0", "id": "probe", "method": "server/discover", "params": { "_meta": meta } }));
+    let found = read();
+    let versions = found["result"]["supportedVersions"].as_array().unwrap_or_else(|| panic!("{found}"));
+    assert!(versions.contains(&json!("2026-07-28")), "{found}");
+    assert!(found["result"]["instructions"].as_str().unwrap().contains("nonio_listen"), "{found}");
+
+    send(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": meta } }));
+    let tools = read();
+    let names: Vec<&str> =
+        tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"nonio_listen"), "{names:?}");
+
+    drop(stdin);
+    let mut log = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut log).unwrap();
+    child.wait().unwrap();
+    assert!(log.contains("client \"claude-code\" 2.1.334, as Claude Code (listens on the map)"), "{log}");
+    assert_eq!(log.matches("client \"claude-code\"").count(), 1, "said more than once: {log}");
+    // NONIO_LOG keeps the same line in a file, for a host that hides nonio's log.
+    let kept = std::fs::read_to_string(&log_file).unwrap();
+    assert!(kept.starts_with("nonio ") && kept.contains("client \"claude-code\" 2.1.334"), "{kept}");
+}

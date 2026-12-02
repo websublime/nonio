@@ -75,10 +75,19 @@ fn mcp_json_starts_this_version_of_nonio_over_stdio() {
         assert!(["type", "command", "args", "env", "cwd"].contains(&k), "mcp.json: {k} is not a stdio field");
     }
     assert_eq!(s["type"], "stdio");
-    // One executable token, found on the PATH: npx brings the binary for this platform (D24).
-    assert_eq!(s["command"], "npx");
-    let args: Vec<&str> = s["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-    assert_eq!(args, ["-y", &format!("{PACKAGE}@{VERSION}"), "mcp"]);
+    // The launcher (D34): an installed `nonio` of the plugin's version first, `npx` (D24) only without one. Codex,
+    // Copilot and VS Code expand `${PLUGIN_ROOT}` to the installed plugin's folder (Codex 0.173 measured 2026-12-02).
+    assert_eq!(s["command"], "node");
+    assert_eq!(s["args"], serde_json::json!(["${PLUGIN_ROOT}/bin/nonio-mcp.mjs"]));
+    assert!(repo().join("plugin/bin/nonio-mcp.mjs").is_file());
+}
+
+#[test]
+fn the_launcher_falls_back_to_this_version_of_the_npm_package() {
+    // The launcher reads the version from `plugin.json`, which knope bumps; the package it falls back to is ours.
+    let text = std::fs::read_to_string(repo().join("plugin/bin/nonio-mcp.mjs")).unwrap();
+    assert!(text.contains("join(here, '..', 'plugin.json')"), "the launcher no longer reads plugin.json");
+    assert!(text.contains(&format!("`{PACKAGE}@${{version}}`")), "the launcher falls back to another package");
 }
 
 #[test]
@@ -108,16 +117,17 @@ fn the_cursor_manifest_matches_and_the_marketplace_lists_it() {
 
 #[test]
 fn the_claude_code_manifest_matches_and_starts_the_same_server() {
-    // Claude Code reads only `.claude-plugin/plugin.json` (not the Agent Plugins files), with its servers inline.
+    // Claude Code reads only `.claude-plugin/plugin.json`, with its servers inline: with both manifests in the plugin,
+    // Claude Code 2.1.334 ignored the root `plugin.json` and `mcp.json` (Q08, measured 2026-12-02).
     let base = json("plugin/plugin.json");
     let claude = json("plugin/.claude-plugin/plugin.json");
     for k in ["name", "version", "author", "homepage", "repository", "license", "keywords"] {
         assert_eq!(claude[k], base[k], ".claude-plugin/plugin.json: {k} differs from plugin.json");
     }
-    let portable = &json("plugin/mcp.json")["mcpServers"]["nonio"];
+    // The same launcher as the other hosts, from Claude Code's own variable for the plugin's folder.
     let server = &claude["mcpServers"]["nonio"];
-    assert_eq!(server["command"], portable["command"]);
-    assert_eq!(server["args"], portable["args"]);
+    assert_eq!(server["command"], "node");
+    assert_eq!(server["args"], serde_json::json!(["${CLAUDE_PLUGIN_ROOT}/bin/nonio-mcp.mjs"]));
 
     // The repo is a Claude Code marketplace too; Codex and Copilot CLI also read this file.
     let market = json(".claude-plugin/marketplace.json");
@@ -144,7 +154,8 @@ fn the_skill_is_named_for_its_folder_and_names_this_version() {
         text.match_indices(&format!("{PACKAGE}@")).map(|(i, _)| &text[i + PACKAGE.len() + 1..]).collect();
     assert!(!mentions.is_empty());
     for m in mentions {
-        assert!(m.starts_with(&format!("{VERSION} ")), "SKILL.md names another version: {}", &m[..m.len().min(12)]);
+        let named = m.strip_prefix(VERSION).filter(|rest| !rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'));
+        assert!(named.is_some(), "SKILL.md names another version: {}", &m[..m.len().min(12)]);
     }
 }
 
@@ -155,7 +166,7 @@ fn the_version_the_skill_asks_for_is_what_the_binary_prints() {
     assert_eq!(String::from_utf8(out.stdout).unwrap().trim(), format!("nonio {VERSION}"));
 }
 
-/// The launcher Cursor runs starts an installed `nonio` of the plugin's version, here the one this test built.
+/// The launcher every host runs starts an installed `nonio` of the plugin's version, here the one this test built.
 #[test]
 fn the_launcher_starts_an_installed_nonio_of_this_version() {
     use std::io::{BufRead, BufReader, Write};

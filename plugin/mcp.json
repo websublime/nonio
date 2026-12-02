@@ -3,8 +3,8 @@
   "mcpServers": {
     "nonio": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@websublime/nonio@0.1.4", "mcp"]
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/bin/nonio-mcp.mjs"]
     }
   }
 }
