@@ -777,7 +777,8 @@ impl Channel {
                 if !host.inline_browser {
                     self.inner.open(&url);
                 }
-                let mut maps = Store::new(&root).list();
+                let store = Store::new(&root);
+                let mut maps = store.list();
                 if chat {
                     maps.truncate(200);
                 }
@@ -799,6 +800,10 @@ impl Channel {
                     "Saved maps:".into()
                 });
                 lines.extend(maps.iter().map(|m| format!("{}  {}", m.id, m.question)));
+                if let Some(dir) = store.kept_aside() {
+                    lines.push(String::new());
+                    lines.push(kept_aside_note(dir));
+                }
                 Ok(text(lines.join("\n")))
             }
             other => Ok(error(format!("Unknown tool: {other}"))),
@@ -807,6 +812,10 @@ impl Channel {
 }
 
 /// How a host with a browser beside the chat shows the person a map.
+pub(crate) fn kept_aside_note(where_: &Path) -> String {
+    format!("nonio couldn't write to this repo (the agent runs it in a sandbox that refuses writes there), so maps are kept in {} for now: they open as usual, but aren't in the repo and are lost when the computer restarts, and fixes can't be applied. Tell the person in a sentence. In Cursor, a team admin can let nonio run without the sandbox (Team Settings, MCP).", where_.display())
+}
+
 fn show_inline(url: &str) -> String {
     format!("Give the person this link: {url}\nIf you have a built-in browser, open the link there, so the map sits beside this chat; don't open it in another browser.")
 }
@@ -897,6 +906,9 @@ fn on_event(inner: &Arc<Inner>, root: &Path, e: &ServerEvent) {
             if !hidden.is_empty() {
                 lines.push(format!("Screens left out because they didn't check out: {}.", hidden.join(", ")));
             }
+        }
+        if let Some(f) = Store::new(root).aside_file(map_id) {
+            lines.push(kept_aside_note(&f));
         }
         if let Some(s) = server {
             let url = s.page_url(Some(map_id));
