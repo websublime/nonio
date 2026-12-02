@@ -119,3 +119,12 @@ fn leaves_the_original_tools_folder_alone() {
     assert!(root.path().join(".illuminate/maps/old.json").exists());
     assert_eq!(store.list().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["new"]);
 }
+
+#[test]
+fn says_which_file_it_could_not_write() {
+    let root = tempfile::tempdir().unwrap();
+    // `.nonio` is a file here, so the maps folder can't be made.
+    fs::write(root.path().join(".nonio"), "").unwrap();
+    let e = Store::new(root.path()).save(&stored("welcome-email", "2026-11-27T11:00:00Z")).unwrap_err();
+    assert!(e.to_string().starts_with(&format!("Couldn't write {}", root.path().join(".nonio/maps").display())), "{e}");
+}

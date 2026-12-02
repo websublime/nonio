@@ -81,6 +81,16 @@ fn looks_like_answer(a: &Value) -> bool {
         && a.get("added").is_some_and(Value::is_array)
 }
 
+/// A failed write, naming the file. Refused outright usually means the agent runs nonio in a sandbox that may not
+/// write to the repo (Cursor can run MCP servers in one), so it says how to let it.
+fn written(path: &Path, e: io::Error) -> io::Error {
+    let mut text = format!("Couldn't write {}: {e}", path.display());
+    if e.kind() == io::ErrorKind::PermissionDenied {
+        text.push_str(". If your agent runs MCP servers in a sandbox (Cursor can), allow writing to this repo: in Cursor, add the repo's folder to \"additionalReadwritePaths\" in ~/.cursor/sandbox.json, then reload the window.");
+    }
+    io::Error::new(e.kind(), text)
+}
+
 #[derive(Debug, Clone)]
 pub struct Store {
     base: PathBuf,
@@ -106,11 +116,11 @@ impl Store {
     }
 
     fn ensure(&self) -> io::Result<()> {
-        fs::create_dir_all(&self.dir)?;
+        fs::create_dir_all(&self.dir).map_err(|e| written(&self.dir, e))?;
         let ignore = self.base.join(".gitignore");
         // Maps are worth committing; scratch output is not.
         if !ignore.exists() {
-            fs::write(ignore, "fixes/\nws-modules/\n")?;
+            fs::write(&ignore, "fixes/\nws-modules/\n").map_err(|e| written(&ignore, e))?;
         }
         Ok(())
     }
@@ -140,8 +150,8 @@ impl Store {
         let tmp = target.with_extension("json.tmp");
         let mut text = serde_json::to_string_pretty(stored).map_err(io::Error::other)?;
         text.push('\n');
-        fs::write(&tmp, text)?;
-        fs::rename(tmp, target)
+        fs::write(&tmp, text).map_err(|e| written(&tmp, e))?;
+        fs::rename(&tmp, &target).map_err(|e| written(&target, e))
     }
 
     /// Every saved map's meta, most recently updated first.
@@ -167,5 +177,21 @@ impl Store {
             .map(|i| if i == 1 { base.clone() } else { format!("{base}-{i}") })
             .find(|id| !taken.contains(id) && !self.dir.join(format!("{id}.json")).exists())
             .expect("an unused id")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_write_names_the_file_and_says_how_to_allow_it() {
+        let e = written(Path::new("/repo/.nonio/maps"), io::Error::from_raw_os_error(1));
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+        let text = e.to_string();
+        assert!(text.starts_with("Couldn't write /repo/.nonio/maps: Operation not permitted"), "{text}");
+        assert!(text.contains("additionalReadwritePaths") && text.contains("~/.cursor/sandbox.json"), "{text}");
+        let other = written(Path::new("/repo/x"), io::Error::new(io::ErrorKind::StorageFull, "full")).to_string();
+        assert_eq!(other, "Couldn't write /repo/x: full");
     }
 }
