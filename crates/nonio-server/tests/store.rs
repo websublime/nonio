@@ -128,3 +128,34 @@ fn says_which_file_it_could_not_write() {
     let e = Store::new(root.path()).save(&stored("welcome-email", "2026-11-27T11:00:00Z")).unwrap_err();
     assert!(e.to_string().starts_with(&format!("Couldn't write {}", root.path().join(".nonio/maps").display())), "{e}");
 }
+
+/// Linux refuses any new folder under /sys with "Operation not permitted", as Cursor's sandbox refuses the repo.
+#[cfg(target_os = "linux")]
+#[test]
+fn keeps_maps_aside_when_the_repo_refuses_them_and_reads_them_back() {
+    let aside = tempfile::tempdir().unwrap();
+    let store = Store::with_aside(Path::new("/sys"), aside.path().join("maps"));
+    assert_eq!(store.kept_aside(), None);
+    store.save(&stored("welcome-email", "2026-11-27T11:00:00Z")).unwrap();
+    assert!(aside.path().join("maps/welcome-email.json").exists());
+    assert_eq!(store.get("welcome-email"), Some(stored("welcome-email", "2026-11-27T11:00:00Z")));
+    assert_eq!(store.list().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["welcome-email"]);
+    assert_eq!(store.kept_aside(), Some(aside.path().join("maps").as_path()));
+    assert_eq!(store.aside_file("welcome-email"), Some(aside.path().join("maps/welcome-email.json")));
+    assert_eq!(store.new_id("welcome email", &HashSet::new()), "welcome-email-2");
+}
+
+#[test]
+fn reads_the_newer_copy_when_a_map_is_both_in_the_repo_and_aside() {
+    let root = tempfile::tempdir().unwrap();
+    let aside = tempfile::tempdir().unwrap();
+    let store = Store::with_aside(root.path(), aside.path().to_path_buf());
+    store.save(&stored("welcome-email", "2026-11-27T11:00:00Z")).unwrap();
+    assert_eq!(store.aside_file("welcome-email"), None);
+    let newer = stored("welcome-email", "2026-11-27T12:00:00Z");
+    fs::write(aside.path().join("welcome-email.json"), serde_json::to_string(&newer).unwrap()).unwrap();
+    assert_eq!(store.get("welcome-email"), Some(newer));
+    assert_eq!(store.list()[0].updated_at, "2026-11-27T12:00:00Z");
+    assert_eq!(store.list().len(), 1);
+    assert_eq!(store.aside_file("welcome-email"), Some(aside.path().join("welcome-email.json")));
+}

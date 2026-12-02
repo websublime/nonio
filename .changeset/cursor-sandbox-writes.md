@@ -2,6 +2,6 @@
 default: patch
 ---
 
-# Say which file couldn't be written, and how to let a sandboxed agent write
+# Maps open in Cursor even though its sandbox keeps nonio out of the repo
 
-When saving a map fails, the error names the file. A refused write also says how to let an agent that runs nonio in a sandbox (Cursor can) write to the repo: add the repo to `additionalReadwritePaths` in `~/.cursor/sandbox.json`. On connecting, nonio writes the agent's client name, its profile, the repo and the working folder to its log (Cursor: Output → MCP Logs).
+Cursor runs MCP servers in a sandbox that lets them write only to `/tmp`, so saving a map in `.nonio/maps` failed with "Operation not permitted". When the repo refuses a map, nonio now keeps it in `/tmp/nonio/<repo>/maps`: the map opens and is listed as usual, and the agent is told it isn't in the repo, is lost on restart, and that fixes can't be applied until a Cursor team admin lets nonio run without the sandbox. Errors from writing name the file. On connecting, nonio writes the agent's client name, its profile, the repo and the working folder to its log.
