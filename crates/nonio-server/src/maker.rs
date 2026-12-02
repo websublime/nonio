@@ -20,12 +20,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Agent, AgentError, AgentRequest, Progress, ProgressFn};
 use crate::hints::{head_start, symbols_by_file};
-use crate::prompts::{evidence_repair_prompt, maker_prompt, patch_repair_prompt, shape_repair_prompt};
+use crate::prompts::{evidence_repair_prompt, maker_prompt_for, patch_repair_prompt, shape_repair_prompt, Scope};
 use crate::schemas::{Schema, MAP, MAP_PATCH};
 
 pub struct MakeOptions {
     pub root: PathBuf,
     pub question: String,
+    /// An answer (the default) or an inventory of every one of something.
+    pub scope: Scope,
     pub agent: Arc<dyn Agent>,
     /// Repair rounds after the first draft (default 2).
     pub repairs: usize,
@@ -40,6 +42,7 @@ impl MakeOptions {
         MakeOptions {
             root: root.into(),
             question: question.into(),
+            scope: Scope::Answer,
             agent,
             repairs: 2,
             agent_name: "your agent".into(),
@@ -161,7 +164,7 @@ pub async fn make_map(o: MakeOptions) -> Result<MakeResult, MakeError> {
         o.agent.ask(req)
     };
 
-    let mut res = run(maker_prompt(&o.question, &hints), None, &MAP).await.map_err(MakeError::Agent)?;
+    let mut res = run(maker_prompt_for(&o.question, &hints, o.scope), None, &MAP).await.map_err(MakeError::Agent)?;
     let mut cost = res.cost.unwrap_or(0.0);
     let mut rounds = 1;
     let mut best: Option<(CodeMap, CheckReport)> = None;

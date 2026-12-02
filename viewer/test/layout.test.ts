@@ -78,6 +78,35 @@ const branched = (() => {
   return r.map;
 })();
 
+/** An inventory (`nonio_map` with `inventory`): 40 boxes, the most it asks for, as tables in 8 areas with links across. */
+const inventory = (() => {
+  const areas = Array.from({ length: 8 }, (_, a) => ({ id: `d${a}`, label: `Domain ${a + 1}` }));
+  const nodes = Array.from({ length: 40 }, (_, n) => ({ ...map.nodes[0]!, id: `t${n}`, area: `d${n % 8}`, kind: 'store', name: `Table ${n + 1}` }));
+  const edges = Array.from({ length: 39 }, (_, n) => ({ ...map.edges[0]!, id: `r${n}`, from: `t${n}`, to: `t${(n * 7 + 3) % 40}`, kind: 'then', label: 'refers to' }))
+    .filter((e) => e.from !== e.to);
+  const r = parseMap({ ...map, question: 'Show me every table', areas, nodes, edges, absences: [], tour: [] });
+  if (!r.ok) throw new Error(r.problems.join('\n'));
+  return r.map;
+})();
+
+const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe('layoutMap on an inventory', () => {
+  it('lays 40 boxes out with every box inside its area and nothing on top of anything else', async () => {
+    const l = await layoutMap(inventory);
+    const areas = Object.values(l.areas);
+    expect(areas).toHaveLength(8);
+    areas.forEach((a, i) => areas.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
+    for (const n of inventory.nodes) {
+      const box = l.nodes[n.id]!;
+      const area = l.areas[n.area]!;
+      expect(box.x + box.w).toBeLessThanOrEqual(area.w);
+      expect(box.y + box.h).toBeLessThanOrEqual(area.h);
+      for (const m of inventory.nodes.filter((o) => o.area === n.area && o.id < n.id)) expect(overlap(box, l.nodes[m.id]!)).toBe(false);
+    }
+  });
+});
+
 describe('layoutMap on a journey', () => {
   // The journey as it was drawn before branches: the main path alone.
   const journey = {

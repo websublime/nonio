@@ -125,7 +125,41 @@ fn push_rules(out: &mut Vec<String>, rules: &[&str]) {
     out.extend(rules.iter().map(|s| s.to_string()));
 }
 
+/// How much of the code a map is asked to show. Not in the original: illuminate only makes answers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// An answer someone can hold in their head: 6–8 boxes, 12 at most (the original's rules).
+    #[default]
+    Answer,
+    /// Every one of the things the person asked to see (every table, every route), each its own box.
+    Inventory,
+}
+
+/// The most boxes an inventory is asked for. Past it the map stops being readable; split it by area instead.
+pub const INVENTORY_MAX_NODES: usize = 40;
+
+/// The lines of `MAP_RULES` an inventory replaces, each with what it says instead. Not in the original.
+fn inventory_rule(rule: &str) -> Option<String> {
+    let line = if rule.starts_with("- 2–6 `areas`") {
+        "- 2–10 `areas` named in product language (Patients, Billing, Background jobs), not folder names. Each area is one part of what they asked to see.".to_string()
+    } else if rule.starts_with("- Aim for 6–8 boxes") {
+        format!("- This map is an inventory: the person asked to see every one of something (every table, every route, every job), not a short answer. Give each of those things its own box, up to {INVENTORY_MAX_NODES} boxes; when there are more, cover the ones the question names first and say in the walkthrough what was left out. The areas are what keeps it readable, so group the boxes by what they are for.")
+    } else if rule.starts_with("- When the answer is a list of like things") {
+        "- The list of like things is the answer here: each one they asked to see is its own box, not folded into a group or into `explain`.".to_string()
+    } else if rule.starts_with("- Before returning, go through the boxes") {
+        "- Before returning, check that every thing they asked to see has a box, and drop any box that is neither one of them nor needed to connect them.".to_string()
+    } else {
+        return None;
+    };
+    Some(line)
+}
+
 pub fn maker_prompt(question: &str, head_start: &str) -> String {
+    maker_prompt_for(question, head_start, Scope::Answer)
+}
+
+/// The maker prompt for a map of the given scope; [`Scope::Answer`] is the original's prompt, unchanged.
+pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> String {
     let mut out = vec![
         "You make a map that answers a question about this codebase, for someone semi-technical. Explore with Read, Grep and Glob, then return the map as JSON. You cannot edit anything.".to_string(),
         String::new(),
@@ -143,7 +177,11 @@ pub fn maker_prompt(question: &str, head_start: &str) -> String {
         SCREEN_RULES,
         TOUR_RULES,
     ] {
-        push_rules(&mut out, rules);
+        if scope == Scope::Inventory && std::ptr::eq(rules, MAP_RULES) {
+            out.extend(rules.iter().map(|r| inventory_rule(r).unwrap_or_else(|| r.to_string())));
+        } else {
+            push_rules(&mut out, rules);
+        }
         out.push(String::new());
     }
     out.push("## Head start (from a quick automatic scan; it may be incomplete)".into());

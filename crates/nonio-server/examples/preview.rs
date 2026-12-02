@@ -1,7 +1,7 @@
 //! Shows the viewer on a saved map without any model: the real server, on a throwaway copy of the care-app fixture,
 //! with the care-app map saved in it. For UI work: build the viewer (`npm run build` in `viewer/`), then
 //! `cargo run -p nonio-server --example preview` and open the printed link. Questions asked on the page wait forever.
-//! `PORT` picks the port (any free one by default).
+//! `PORT` picks the port (any free one by default); `MAP` names another map's JSON file to show instead of care-app's.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -38,7 +38,10 @@ async fn main() {
     let fixtures = here.join("../nonio-core/tests/fixtures");
     let root = tempfile::Builder::new().prefix("nonio-preview-").tempdir().unwrap().keep();
     copy(&fixtures.join("care-app"), &root);
-    let raw = std::fs::read_to_string(fixtures.join("care-app.map.json")).unwrap();
+    let raw = std::fs::read_to_string(
+        std::env::var("MAP").map(std::path::PathBuf::from).unwrap_or(fixtures.join("care-app.map.json")),
+    )
+    .unwrap();
     let map = parse_map(&serde_json::from_str(&raw).unwrap()).expect("the care-app map");
     let now = "2026-11-27T00:00:00.000Z".to_string();
     let meta = MapMeta {
