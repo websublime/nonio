@@ -12,6 +12,25 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changesets:
+    # A change file that is already in CHANGELOG.md was released before. It comes back when a branch cut before the
+    # release PR merged still carries it (#34 did that), and would publish the same notes again under a new version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No change file was released already
+        run: |
+          status=0
+          for f in .changeset/*.md; do
+            [ -e "$f" ] || continue
+            title=$(sed -n 's/^# //p' "$f" | head -n 1)
+            if [ -n "$title" ] && grep -qxF "#### $title" CHANGELOG.md; then
+              echo "::error file=$f::\"$title\" is already in CHANGELOG.md. Delete $f."
+              status=1
+            fi
+          done
+          exit $status
+
   lint:
     runs-on: ubuntu-latest
     steps:
