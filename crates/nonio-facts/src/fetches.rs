@@ -27,6 +27,10 @@ pub struct FetchSite {
     pub host: Option<String>,
     /// The whole URL is literal text at the call (no template holes, no wrapper prefix).
     pub exact: bool,
+    /// The URL starts with a base that is not literal text (`${API}/orders`, `API + "/orders"`); `url` is the
+    /// literal path after it, behind the base's literal default when it has one. It counts only when one route of
+    /// the whole repo matches ([`unique_route`], D37).
+    pub loose: bool,
     /// Wrapper or client the call goes through (`request`, `vendor:axios`, `src/http.ts#api`), `None` for a direct
     /// fetch.
     pub via: Option<String>,
@@ -128,6 +132,8 @@ struct Str {
     end: usize,
     holes: usize,
     tail: String,
+    /// The expression of a `${…}` the template starts with.
+    head: Option<String>,
 }
 
 /// Read a string or template literal starting at `i` (the quote). Template holes become `{}`; `holes` counts them.
@@ -139,6 +145,7 @@ fn read_string(src: &[u8], i: usize) -> Option<Str> {
     let mut value: Vec<u8> = Vec::new();
     let mut tail: Vec<u8> = Vec::new();
     let mut holes = 0;
+    let mut head = None;
     let mut j = i + 1;
     while j < src.len() {
         let c = src[j];
@@ -153,7 +160,7 @@ fn read_string(src: &[u8], i: usize) -> Option<Str> {
         if c == q {
             let value = String::from_utf8_lossy(&value).into_owned();
             let tail = if holes > 0 { String::from_utf8_lossy(&tail).into_owned() } else { value.clone() };
-            return Some(Str { value, end: j + 1, holes, tail });
+            return Some(Str { value, end: j + 1, holes, tail, head });
         }
         if q != b'`' && c == b'\n' {
             return None;
@@ -161,6 +168,7 @@ fn read_string(src: &[u8], i: usize) -> Option<Str> {
         if q == b'`' && c == b'$' && src.get(j + 1) == Some(&b'{') {
             let mut depth = 1;
             j += 2;
+            let inner = j;
             while j < src.len() && depth > 0 {
                 let d = src[j];
                 if d == b'{' {
@@ -173,6 +181,9 @@ fn read_string(src: &[u8], i: usize) -> Option<Str> {
                     }
                 }
                 j += 1;
+            }
+            if value.is_empty() {
+                head = Some(String::from_utf8_lossy(&src[inner..j.saturating_sub(1).max(inner)]).trim().to_string());
             }
             value.extend_from_slice(b"{}");
             holes += 1;
@@ -258,7 +269,12 @@ fn defined_before(src: &str, at: usize) -> Option<String> {
 
 /// The index of the next `,` at depth 0 from `i`, or of the `)`/`}`/`]` that closes the enclosing bracket; strings
 /// skipped.
-fn next_comma(src: &[u8], mut i: usize) -> usize {
+fn next_comma(src: &[u8], i: usize) -> usize {
+    next_stop(src, i, false)
+}
+
+/// [`next_comma`], also stopping at a `+` at depth 0 when `plus`.
+fn next_stop(src: &[u8], mut i: usize, plus: bool) -> usize {
     let mut depth = 0usize;
     while i < src.len() {
         let c = src[i];
@@ -273,6 +289,7 @@ fn next_comma(src: &[u8], mut i: usize) -> usize {
             b')' | b']' | b'}' if depth == 0 => return i,
             b')' | b']' | b'}' => depth -= 1,
             b',' if depth == 0 => return i,
+            b'+' if plus && depth == 0 => return i,
             _ => {}
         }
         i += 1;
@@ -359,6 +376,143 @@ struct Wrapper {
     prefix: String,
     method: Option<String>,
     symbol: String,
+    /// The wrapper takes one object and fetches its `url` (`fetch(options.url, options)`).
+    object: bool,
+}
+
+/// A URL argument: string or template literals joined with `+` to other expressions, maybe after a base.
+struct UrlExpr {
+    /// The literal parts, with `{}` for anything else; the base left out.
+    value: String,
+    holes: usize,
+    /// Just past the argument.
+    end: usize,
+    /// The expression in front of the first `/` when it is not literal: `API` in `API + "/x"` or `` `${API}/x` ``.
+    base: Option<String>,
+    /// The argument is a single string or template literal.
+    single: Option<Str>,
+}
+
+/// The end of a name or member chain (`API`, `config.api.base`) starting at `i`.
+fn name_end(src: &[u8], i: usize) -> Option<usize> {
+    static NAME: OnceLock<Regex> = OnceLock::new();
+    let text = std::str::from_utf8(&src[i..]).ok()?;
+    let m = re(&NAME, r"^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*").find(text)?;
+    Some(i + m.end())
+}
+
+/// Read the URL argument starting at `a`.
+fn url_expr(src: &[u8], a: usize) -> Option<UrlExpr> {
+    let (mut value, mut holes, mut i, base, mut single);
+    if let Some(s) = read_string(src, a) {
+        match &s.head {
+            Some(h) if s.value[2..].starts_with('/') => {
+                base = Some(h.clone());
+                value = s.value[2..].to_string();
+                holes = s.holes - 1;
+            }
+            _ => {
+                base = None;
+                value = s.value.clone();
+                holes = s.holes;
+            }
+        }
+        i = s.end;
+        single = Some(s);
+    } else {
+        let end = name_end(src, a)?;
+        let j = skip_ws(src, end);
+        if src.get(j) != Some(&b'+') {
+            return None;
+        }
+        let s = read_string(src, skip_ws(src, j + 1))?;
+        if !s.value.starts_with('/') {
+            return None;
+        }
+        base = Some(String::from_utf8_lossy(&src[a..end]).into_owned());
+        value = s.value;
+        holes = s.holes;
+        i = s.end;
+        single = None;
+    }
+    loop {
+        let j = skip_ws(src, i);
+        if src.get(j) != Some(&b'+') {
+            break;
+        }
+        single = None;
+        let k = skip_ws(src, j + 1);
+        if let Some(s) = read_string(src, k) {
+            value.push_str(&s.value);
+            holes += s.holes;
+            i = s.end;
+        } else {
+            value.push_str("{}");
+            holes += 1;
+            i = next_stop(src, k, true);
+        }
+    }
+    Some(UrlExpr { value, holes, end: i, base, single })
+}
+
+/// The literal default of a base named `name`: the one `const|let|var name = …` in `files` whose value is a string
+/// literal, or ends with `|| "…"` / `?? "…"`. `None` when the name is a member chain (`process.env.API`), is not
+/// defined there, is defined more than once, or has no literal default.
+fn base_default(files: &[SourceFile<'_>], name: &str) -> Option<String> {
+    static LAST: OnceLock<Regex> = OnceLock::new();
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') {
+        return None;
+    }
+    let def = Regex::new(&format!(r"(?m)\b(?:const|let|var)\s+{}\s*=\s*([^;\n]+)", regex::escape(name))).ok()?;
+    let mut found = files.iter().flat_map(|f| def.captures_iter(f.source).map(|c| c[1].trim().to_string()));
+    let value = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    if let Some(s) = read_string(value.as_bytes(), 0) {
+        if s.holes == 0 && s.end == value.len() {
+            return Some(s.value);
+        }
+    }
+    let last = re(&LAST, r#"(?:\|\||\?\?)\s*(["'`])([^"'`$]*)["'`]$"#).captures(&value)?;
+    Some(last[2].to_string())
+}
+
+/// The start of the value of the `key` property of the object literal whose `{` is just before `i`.
+fn object_value(src: &[u8], mut i: usize, key: &str) -> Option<usize> {
+    let key = Regex::new(&format!(r#"^(?:{k}|"{k}"|'{k}')\s*:"#, k = regex::escape(key))).ok()?;
+    loop {
+        i = skip_ws(src, i);
+        if i >= src.len() || src[i] == b'}' {
+            return None;
+        }
+        let end = next_comma(src, i);
+        let prop = std::str::from_utf8(&src[i..end]).unwrap_or("");
+        if let Some(m) = key.find(prop) {
+            return Some(skip_ws(src, i + m.end()));
+        }
+        if end >= src.len() || src[end] != b',' {
+            return None;
+        }
+        i = end + 1;
+    }
+}
+
+/// The site of a URL argument: path and host, behind the default of its base when it has one; `loose` when it has a
+/// base. `prefix` is a wrapper's literal prefix, which never goes with a base.
+fn site_url(files: &[SourceFile<'_>], u: &UrlExpr, prefix: &str) -> Option<(String, Option<String>, bool)> {
+    match &u.base {
+        Some(_) if !prefix.is_empty() => None,
+        Some(b) => {
+            let raw = format!("{}{}", base_default(files, b).unwrap_or_default(), u.value);
+            let (path, host) = located(&raw)?;
+            Some((path, host, true))
+        }
+        None => {
+            let (path, host) = located(&format!("{prefix}{}", u.value))?;
+            Some((path, host, false))
+        }
+    }
 }
 
 /// The site of a URL written as `raw` (with a wrapper's prefix in front, if any): its path and host.
@@ -405,23 +559,24 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
             let a = skip_ws(bytes, open);
             let client = m[1].to_string();
             let from = enclosing(f, whole.start());
-            if let Some(s) = read_string(bytes, a) {
+            if let Some(u) = url_expr(bytes, a) {
                 // `${…}` right after a literal prefix that doesn't end in `/` (e.g. `/api${path}`): a wrapper, not a site.
-                if let Some(lead) = s.value.find("{}") {
+                if let Some(s) = u.single.as_ref().filter(|_| u.base.is_none()) {
+                    let lead = s.value.find("{}").unwrap_or(s.value.len());
                     if s.holes == 1 && !s.value[..lead].ends_with('/') && s.tail.is_empty() {
                         if let Some(name) = short_name(&from).or_else(|| defined_before(src, whole.start())) {
                             let method = options_at(bytes, s.end).wrapper_method();
                             set_wrapper(
                                 name,
-                                Wrapper { prefix: s.value[..lead].to_string(), method, symbol: from },
+                                Wrapper { prefix: s.value[..lead].to_string(), method, symbol: from, object: false },
                                 &mut wrappers,
                             );
                         }
                         continue;
                     }
                 }
-                if let Some((url, host)) = located(&s.value) {
-                    let method = options_at(bytes, s.end).call_method();
+                if let Some((url, host, loose)) = site_url(files, &u, "") {
+                    let method = options_at(bytes, u.end).call_method();
                     let via = (client != "fetch").then_some(client);
                     sites.push((
                         FetchSite {
@@ -430,7 +585,8 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                             method,
                             url,
                             host,
-                            exact: s.holes == 0,
+                            exact: u.holes == 0 && !loose,
+                            loose,
                             via,
                             wrapper: None,
                         },
@@ -439,10 +595,15 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                 }
             } else {
                 let probe = &src[a..floor_char_boundary(src, (a + 80).min(src.len()))];
-                if re(&VAR_ARG, r"^[A-Za-z_$][\w$]*\s*[,)]").is_match(probe) {
+                if let Some(c) = re(&VAR_ARG, r"^[A-Za-z_$][\w$]*(\.url)?\s*[,)]").captures(probe) {
                     if let Some(name) = short_name(&from).or_else(|| defined_before(src, whole.start())) {
                         let method = options_at(bytes, next_comma(bytes, a)).wrapper_method();
-                        set_wrapper(name, Wrapper { prefix: String::new(), method, symbol: from }, &mut wrappers);
+                        let object = c.get(1).is_some();
+                        set_wrapper(
+                            name,
+                            Wrapper { prefix: String::new(), method, symbol: from, object },
+                            &mut wrappers,
+                        );
                     }
                 }
             }
@@ -468,18 +629,31 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                 let w = by_name[&m[1]];
                 let open = whole.end();
                 let a = skip_ws(bytes, open);
-                let Some(s) = read_string(bytes, a) else {
+                // An object wrapper takes `{ url, method, … }`; any other, the URL and then the options.
+                let (at, options) = if w.object {
+                    if bytes.get(a) != Some(&b'{') {
+                        continue;
+                    }
+                    let Some(v) = object_value(bytes, a + 1, "url") else { continue };
+                    (v, Some(object_options(bytes, a + 1)))
+                } else {
+                    (a, None)
+                };
+                let Some(u) = url_expr(bytes, at) else {
                     continue;
                 };
-                let Some((url, host)) = located(&format!("{}{}", w.prefix, s.value)) else {
+                let Some((url, host, loose)) = site_url(files, &u, &w.prefix) else {
                     continue;
                 };
                 let from = enclosing(f, whole.start());
                 if from == w.symbol && from.contains('#') {
                     continue; // a wrapper calling itself
                 }
-                let method = w.method.clone().unwrap_or_else(|| options_at(bytes, s.end).call_method());
-                let exact = s.holes == 0 && w.prefix.is_empty();
+                let method = w
+                    .method
+                    .clone()
+                    .unwrap_or_else(|| options.unwrap_or_else(|| options_at(bytes, u.end)).call_method());
+                let exact = u.holes == 0 && w.prefix.is_empty() && !loose;
                 sites.push((
                     FetchSite {
                         file: f.path.into(),
@@ -488,6 +662,7 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                         url,
                         host,
                         exact,
+                        loose,
                         via: Some(m[1].to_string()),
                         wrapper: Some(w.symbol.clone()),
                     },
@@ -549,6 +724,7 @@ pub fn client_sites(facts: &FileFacts, through: impl Fn(&str) -> Option<Through>
             url: path,
             host,
             exact: r.exact,
+            loose: false,
             via: Some(r.via.clone()),
             wrapper: None,
         });
@@ -585,10 +761,62 @@ fn seg_re(s: &str) -> Regex {
     Regex::new(&format!("^{body}$")).expect("valid regex")
 }
 
+/// The route a loose site ([`FetchSite::loose`]) calls: `all` holds every route of the repo, and the site's path
+/// (with its method, or any method when it is unknown) must match routes of one handler only. Never a site on
+/// another host.
+pub fn unique_route<'r>(site: &FetchSite, all: &'r [RouteFact]) -> Option<&'r RouteFact> {
+    if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
+        return None;
+    }
+    let mut hit: Option<&RouteFact> = None;
+    for r in all {
+        if route_fits(&site.method, &site.url, r).is_none() {
+            continue;
+        }
+        match hit {
+            Some(h) if (h.handler.as_deref(), h.file.as_str()) != (r.handler.as_deref(), r.file.as_str()) => {
+                return None
+            }
+            Some(_) => {}
+            None => hit = Some(r),
+        }
+    }
+    hit
+}
+
+/// How a route fits a site's method and URL: the number of wildcards used, and whether one was on the site's side.
+fn route_fits(method: &str, url: &str, r: &RouteFact) -> Option<(usize, bool)> {
+    let segs = |p: &str| p.split('/').filter(|s| !s.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    if method != UNKNOWN_METHOD && r.method != method && r.method != "ANY" {
+        return None;
+    }
+    let (want, have) = (segs(url), segs(&r.path));
+    if have.len() != want.len() {
+        return None;
+    }
+    let (mut wild, mut site_wild) = (0, false);
+    for (h, w) in have.iter().zip(&want) {
+        if h == w {
+            continue;
+        }
+        if h == "{}" {
+            wild += 1;
+        } else if w.contains("{}") && seg_re(w).is_match(h) {
+            wild += 1;
+            site_wild = true;
+        } else if h.contains("{}") && seg_re(h).is_match(w) {
+            wild += 1;
+        } else {
+            return None;
+        }
+    }
+    Some((wild, site_wild))
+}
+
 /// The route a site calls ([`match_route`]), for a site on this repo: a site with a host other than loopback calls
 /// another system, never a route here with the same path (D37).
 pub fn site_route<'r>(site: &FetchSite, routes: &'r [RouteFact]) -> Option<(&'r RouteFact, MatchConfidence)> {
-    if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
+    if site.loose || site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
         return None;
     }
     match_route(&site.method, &site.url, site.exact, routes)
@@ -606,39 +834,11 @@ pub fn match_route<'r>(
     exact: bool,
     routes: &'r [RouteFact],
 ) -> Option<(&'r RouteFact, MatchConfidence)> {
-    let segs = |p: &str| p.split('/').filter(|s| !s.is_empty()).map(str::to_string).collect::<Vec<_>>();
-    let want = segs(url);
     let unknown = method == UNKNOWN_METHOD;
     let mut best: Option<(&RouteFact, usize, bool)> = None;
     let mut handlers: Vec<(Option<&str>, &str)> = Vec::new();
     for r in routes {
-        if !unknown && r.method != method && r.method != "ANY" {
-            continue;
-        }
-        let have = segs(&r.path);
-        if have.len() != want.len() {
-            continue;
-        }
-        let (mut wild, mut site_wild, mut ok) = (0, false, true);
-        for (h, w) in have.iter().zip(&want) {
-            if h == w {
-                continue;
-            }
-            if h == "{}" {
-                wild += 1;
-            } else if w.contains("{}") && seg_re(w).is_match(h) {
-                wild += 1;
-                site_wild = true;
-            } else if h.contains("{}") && seg_re(h).is_match(w) {
-                wild += 1;
-            } else {
-                ok = false;
-                break;
-            }
-        }
-        if !ok {
-            continue;
-        }
+        let Some((wild, site_wild)) = route_fits(method, url, r) else { continue };
         let h = (r.handler.as_deref(), r.file.as_str());
         if !handlers.contains(&h) {
             handlers.push(h);
@@ -689,6 +889,7 @@ mod tests {
                 url: "/api/p/{}/convert".into(),
                 host: None,
                 exact: false,
+                loose: false,
                 via: None,
                 wrapper: None
             }]
@@ -847,6 +1048,105 @@ mod tests {
         assert_eq!(r.handler.as_deref(), Some("r.java#Vets.list"));
         assert_eq!(c, MatchConfidence::Inferred);
         assert!(match_route(UNKNOWN_METHOD, "/nope", true, &routes).is_none());
+    }
+
+    fn sites_of(files: &[(&str, &str)]) -> Vec<String> {
+        let files: Vec<SourceFile<'_>> =
+            files.iter().map(|(path, source)| SourceFile { path, source, symbols: &[] }).collect();
+        find_fetch_sites(&files)
+            .into_iter()
+            .map(|s| format!("{} {} {:?} loose={} exact={}", s.method, s.url, s.host.as_deref(), s.loose, s.exact))
+            .collect()
+    }
+
+    #[test]
+    fn a_base_from_a_variable_keeps_the_literal_path_and_its_literal_default() {
+        // dockerized-spring-react-mysql: the default of the base is literal text.
+        let app = "const BACKEND_HOST = import.meta.env.VITE_BACKEND_HOST || \"http://localhost:8080\";\nconst load = async () => {\n  await fetch(`${BACKEND_HOST}/api/user`);\n  await fetch(`${BACKEND_HOST}/api/user`, { method: 'POST' });\n};\n";
+        assert_eq!(
+            sites_of(&[("App.jsx", app)]),
+            [
+                "GET /api/user Some(\"localhost:8080\") loose=true exact=false",
+                "POST /api/user Some(\"localhost:8080\") loose=true exact=false",
+            ]
+        );
+        // No default: the path as written. A default on another host is that host.
+        let env = "fetch(`${process.env.API}/x`);\nconst OUT = process.env.OUT ?? 'https://api.other.com/v2';\nfetch(OUT + '/y');\n";
+        assert_eq!(
+            sites_of(&[("e.js", env)]),
+            ["GET /x None loose=true exact=false", "GET /v2/y Some(\"api.other.com\") loose=true exact=false"]
+        );
+    }
+
+    #[test]
+    fn a_wrapper_that_takes_an_object_reads_its_url_and_method() {
+        // spring-security-react-ant-design-polls-app: `request({ url: API_BASE_URL + "/polls", method: 'POST' })`.
+        let constants =
+            "export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080/api';\n";
+        let api = "import { API_BASE_URL } from '../constants';\nconst request = (options) => {\n    options = Object.assign({}, defaults, options);\n    return fetch(options.url, options);\n};\nexport function getAllPolls(page, size) {\n    return request({\n        url: API_BASE_URL + \"/polls?page=\" + page + \"&size=\" + size,\n        method: 'GET'\n    });\n}\nexport function castVote(voteData) {\n    return request({\n        url: API_BASE_URL + \"/polls/\" + voteData.pollId + \"/votes\",\n        method: 'POST',\n        body: JSON.stringify(voteData)\n    });\n}\nexport function getCurrentUser() {\n    return request({ url: API_BASE_URL + \"/user/me\" });\n}\n";
+        assert_eq!(
+            sites_of(&[("src/constants/index.js", constants), ("src/util/APIUtils.js", api)]),
+            [
+                "GET /api/polls Some(\"localhost:8080\") loose=true exact=false",
+                "POST /api/polls/{}/votes Some(\"localhost:8080\") loose=true exact=false",
+                "GET /api/user/me Some(\"localhost:8080\") loose=true exact=false",
+            ]
+        );
+    }
+
+    #[test]
+    fn literals_joined_with_plus_keep_every_part() {
+        // `'/api/orders/' + id` is `/api/orders/{}`, never `/api/orders`.
+        let src = "fetch('/api/orders/' + id);\nfetch('/api/orders/' + id + '/lines', { method: 'POST' });\nfetch('/api/orders');\n";
+        assert_eq!(
+            sites_of(&[("o.js", src)]),
+            [
+                "GET /api/orders/{} None loose=false exact=false",
+                "POST /api/orders/{}/lines None loose=false exact=false",
+                "GET /api/orders None loose=false exact=true",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_base_defined_twice_gives_no_default() {
+        let whole = "function get(path) { return fetch(`${path}`); }\nget('/a');\n";
+        assert_eq!(
+            sites_of(&[("w.js", whole)]),
+            ["GET /a None loose=false exact=true"],
+            "a template that is only the parameter"
+        );
+        let a = "export const BASE = process.env.A || '/api';\n";
+        let b = "export const BASE = process.env.B || '/other';\nfetch(`${BASE}/x`);\n";
+        assert_eq!(sites_of(&[("a.js", a), ("b.js", b)]), ["GET /x None loose=true exact=false"]);
+    }
+
+    #[test]
+    fn a_loose_site_matches_only_the_one_route_of_the_repo_on_its_path() {
+        let site = |m: &str, u: &str| FetchSite {
+            file: "a.js".into(),
+            from: "a.js".into(),
+            method: m.into(),
+            url: u.into(),
+            host: None,
+            exact: false,
+            loose: true,
+            via: None,
+            wrapper: None,
+        };
+        let user = route_by("GET", "/api/user", "u.java#Users.list");
+        let any = route_by("GET", "/api/{}", "x.java#Any.get");
+        let both = [user.clone(), any];
+        assert!(unique_route(&site("GET", "/api/user"), &both).is_none(), "two routes of the repo match");
+        let one = [user, route_by("POST", "/api/user", "u.java#Users.add")];
+        assert_eq!(
+            unique_route(&site("GET", "/api/user"), &one).unwrap().handler.as_deref(),
+            Some("u.java#Users.list")
+        );
+        assert!(unique_route(&site(UNKNOWN_METHOD, "/api/user"), &one).is_none());
+        let mut far = site("GET", "/api/user");
+        far.host = Some("api.other.com".into());
+        assert!(unique_route(&far, &one).is_none());
     }
 
     #[test]

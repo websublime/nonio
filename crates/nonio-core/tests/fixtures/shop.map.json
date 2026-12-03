@@ -353,6 +353,34 @@
           "text": "fetch('https://orders.example.com/api/orders')"
         }
       ]
+    },
+    {
+      "id": "remote-inv",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Invoices from the configured API",
+      "symbol": "web/src/components/Remote.vue#invoices",
+      "evidence": [
+        {
+          "file": "web/src/components/Remote.vue",
+          "line": 5,
+          "text": "fetch(`${API}/api/invoices`)"
+        }
+      ]
+    },
+    {
+      "id": "remote-order",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Order from the configured API",
+      "symbol": "web/src/components/Remote.vue#order",
+      "evidence": [
+        {
+          "file": "web/src/components/Remote.vue",
+          "line": 9,
+          "text": "fetch(API + '/api/orders/' + id)"
+        }
+      ]
     }
   ],
   "edges": [
@@ -647,6 +675,34 @@
           "file": "web/src/components/OrderSave.vue",
           "line": 13,
           "text": "fetch('https://orders.example.com/api/orders')"
+        }
+      ]
+    },
+    {
+      "id": "base-unique",
+      "from": "remote-inv",
+      "to": "ilist",
+      "kind": "request",
+      "label": "loads",
+      "evidence": [
+        {
+          "file": "web/src/components/Remote.vue",
+          "line": 5,
+          "text": "fetch(`${API}/api/invoices`)"
+        }
+      ]
+    },
+    {
+      "id": "base-ambiguous",
+      "from": "remote-order",
+      "to": "oget",
+      "kind": "request",
+      "label": "loads",
+      "evidence": [
+        {
+          "file": "web/src/components/Remote.vue",
+          "line": 9,
+          "text": "fetch(API + '/api/orders/' + id)"
         }
       ]
     }

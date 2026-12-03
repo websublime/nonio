@@ -11,8 +11,8 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use nonio_facts::{
-    client_sites, find_fetch_sites, matches_any, settle_calls, site_route, squash, wrapper_called, CallFact, EntryKind,
-    Extractor, FileFacts, RepoView, SourceFile, SymbolFact, Through,
+    client_sites, find_fetch_sites, matches_any, settle_calls, site_route, squash, unique_route, wrapper_called,
+    CallFact, EntryKind, Extractor, FileFacts, RepoView, RouteFact, SourceFile, SymbolFact, Through,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -226,11 +226,24 @@ pub struct Facts<'a> {
     view: View<'a>,
     extractor: &'a dyn Extractor,
     cache: RefCell<HashMap<String, Option<Rc<FileFacts>>>>,
+    routes: std::cell::OnceCell<Rc<[RouteFact]>>,
 }
 
 impl<'a> Facts<'a> {
     fn new(repo: &'a dyn Reader, fallback: Option<&'a dyn Reader>, extractor: &'a dyn Extractor) -> Self {
-        Self { view: View { repo, fallback }, extractor, cache: RefCell::default() }
+        Self { view: View { repo, fallback }, extractor, cache: RefCell::default(), routes: Default::default() }
+    }
+
+    /// Every route of this version of the repo, read from each code file once, when a check first needs them.
+    fn all_routes(&self) -> Rc<[RouteFact]> {
+        self.routes
+            .get_or_init(|| {
+                let files = self.view.repo.list();
+                let code =
+                    files.iter().filter(|p| ROUTE_FILES.iter().any(|ext| p.ends_with(ext)) && !is_secret_path(p));
+                code.filter_map(|p| self.get(p)).flat_map(|f| f.routes.clone()).collect()
+            })
+            .clone()
     }
 
     /// Facts for a file this version of the code can read; a file the extractor has nothing for has empty facts.
@@ -263,6 +276,10 @@ impl<'a> Facts<'a> {
         self.get(file_of(symbol))?.symbols.iter().find(|s| s.id == symbol).cloned()
     }
 }
+
+/// Extensions of the files an extractor may find routes in.
+const ROUTE_FILES: [&str; 14] =
+    [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".java", ".kt", ".kts", ".py", ".go"];
 
 /// One version of the code: the working tree, or the commit a map of a change is compared with.
 pub struct Side<'a> {
@@ -880,7 +897,13 @@ fn requests_route(
         if site.file != file || symbol.is_some_and(|s| !within(&site.from, s)) || !wrapper_called(site, &calls) {
             return false;
         }
-        site_route(site, routes).is_some_and(|(route, _)| match handler {
+        // A site behind a base that isn't literal text counts only when one route of the whole repo matches (D37).
+        let route = if site.loose {
+            unique_route(site, &side.facts.all_routes()).filter(|r| routes.contains(r)).cloned()
+        } else {
+            site_route(site, routes).map(|(r, _)| r.clone())
+        };
+        route.is_some_and(|route| match handler {
             Some(h) => route.handler.as_deref() == Some(h),
             None => true,
         })

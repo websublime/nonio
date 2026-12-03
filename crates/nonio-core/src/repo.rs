@@ -66,6 +66,10 @@ pub trait Reader {
     }
     /// Whether this version of the repo has the file (whether or not it may be read).
     fn has(&self, rel: &str) -> bool;
+    /// Every file of this version of the repo, sorted, without the [`DEFAULT_IGNORE`] ones.
+    fn list(&self) -> Vec<String> {
+        list_repo_files(self.root(), DEFAULT_IGNORE)
+    }
 }
 
 fn is_binary(text: &str) -> bool {
