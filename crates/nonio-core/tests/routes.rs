@@ -164,3 +164,13 @@ fn a_request_to_another_host_never_matches_a_local_route() {
     // `fetch('https://orders.example.com/api/orders')` has the path of `GET /api/orders`, on another host.
     assert_eq!(r.edges["other-host"].status, Status::Unconfirmed);
 }
+
+#[test]
+fn a_base_from_a_variable_counts_only_when_one_route_of_the_repo_matches() {
+    let r = report();
+    // `${API}/api/invoices`, API from the environment with a loopback default: only InvoiceController.list matches.
+    assert_eq!(r.edges["base-unique"].status, Status::Confirmed);
+    assert_eq!(r.edges["base-unique"].proof, Some(Proof::Fact));
+    // `API + '/api/orders/' + id` matches OrderController.get and the Nuxt handler `orders/[id].get.ts`: unproven.
+    assert_eq!(r.edges["base-ambiguous"].status, Status::Unconfirmed);
+}

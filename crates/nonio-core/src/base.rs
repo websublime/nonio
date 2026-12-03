@@ -9,7 +9,8 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 
 use crate::format::{is_git_ref, is_safe_relative_path};
-use crate::repo::{is_secret_path, ReadResult, Reader, MAX_FILE_BYTES};
+use crate::repo::{is_secret_path, ReadResult, Reader, DEFAULT_IGNORE, MAX_FILE_BYTES};
+use nonio_facts::matches_any;
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
     let out =
@@ -119,6 +120,12 @@ impl Reader for BaseReader {
 
     fn has(&self, rel: &str) -> bool {
         self.files().contains(rel)
+    }
+
+    fn list(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.files().iter().filter(|p| !matches_any(DEFAULT_IGNORE, p)).cloned().collect();
+        out.sort();
+        out
     }
 }
 
