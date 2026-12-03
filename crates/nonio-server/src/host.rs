@@ -9,6 +9,9 @@
 //! - Codex: no wake, 60 s tool timeout so nothing waits past 40 s, output cut near 10k tokens so requests come in parts
 //!   of 28 000 characters. It names itself `codex-mcp-client` and starts a plugin's server in the plugin's folder with
 //!   no variable naming the project (both seen with Codex 0.173, 2026-12-02), so the model passes `repo`.
+//! - GitHub Copilot CLI: names itself `copilot-cli` (1.0.119, seen by Miguel on 2026-12-03 through `NONIO_LOG`) and
+//!   starts a plugin's server in the plugin's folder, so the model passes `repo`. Its timeout and output limit are not
+//!   measured (Q07), so it keeps the base protocol's values; it can't be woken from the page.
 //! - Cursor: not measured yet (Q06, phase 0). Until it is, it gets the base protocol's values; the name it sends is not
 //!   known, so it is recognised only when forced with `NONIO_HOST=cursor`.
 
@@ -21,11 +24,14 @@ pub const HOST_ENV: &str = "NONIO_HOST";
 pub const CODEX_CLIENT: &str = "codex-mcp-client";
 /// What Claude Code's MCP client calls itself in `initialize`.
 pub const CLAUDE_CODE_CLIENT: &str = "claude-code";
+/// What GitHub Copilot CLI's MCP client calls itself.
+pub const COPILOT_CLI_CLIENT: &str = "copilot-cli";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostId {
     ClaudeCode,
     Codex,
+    CopilotCli,
     Cursor,
     /// A client nonio doesn't know: the base protocol (D07).
     Base,
@@ -37,13 +43,16 @@ impl HostId {
         match self {
             HostId::ClaudeCode => "claude-code",
             HostId::Codex => "codex",
+            HostId::CopilotCli => "copilot-cli",
             HostId::Cursor => "cursor",
             HostId::Base => "base",
         }
     }
 
     pub fn from_key(key: &str) -> Option<HostId> {
-        [HostId::ClaudeCode, HostId::Codex, HostId::Cursor, HostId::Base].into_iter().find(|h| h.key() == key.trim())
+        [HostId::ClaudeCode, HostId::Codex, HostId::CopilotCli, HostId::Cursor, HostId::Base]
+            .into_iter()
+            .find(|h| h.key() == key.trim())
     }
 }
 
@@ -138,6 +147,25 @@ pub const CODEX: HostProfile = HostProfile {
     nudge: Duration::from_millis(1_500),
 };
 
+/// GitHub Copilot CLI, on the base protocol's values until its limits are measured (Q07).
+pub const COPILOT_CLI: HostProfile = HostProfile {
+    id: HostId::CopilotCli,
+    name: "Copilot",
+    page: PageAgent { name: "Copilot", asks: Asks::Chat },
+    wake: false,
+    max_wait: BASE_WAIT,
+    listen: Duration::ZERO,
+    max_output: Some(BASE_OUTPUT),
+    repo_from_env: None,
+    embedded_view: false,
+    inline_browser: false,
+    claimed: "Copilot is working on this in your terminal",
+    waiting: "Waiting for Copilot to pick this up",
+    not_picked_up: "Copilot can't see work started on this page. In your Copilot session, say \"carry on with nonio\", and it will pick this up.",
+    never_picked_up: "Copilot never picked this up, so nothing was answered. Ask in your Copilot session instead.",
+    nudge: Duration::from_millis(1_500),
+};
+
 /// Cursor, on the base protocol's values until phase 0 measures it (Q06).
 pub const CURSOR: HostProfile = HostProfile {
     id: HostId::Cursor,
@@ -180,6 +208,7 @@ pub fn profile(id: HostId) -> &'static HostProfile {
     match id {
         HostId::ClaudeCode => &CLAUDE_CODE,
         HostId::Codex => &CODEX,
+        HostId::CopilotCli => &COPILOT_CLI,
         HostId::Cursor => &CURSOR,
         HostId::Base => &BASE,
     }
@@ -194,6 +223,7 @@ pub fn host_of(client_name: Option<&str>, forced: Option<&str>) -> &'static Host
     match client_name {
         Some(CLAUDE_CODE_CLIENT) => &CLAUDE_CODE,
         Some(CODEX_CLIENT) => &CODEX,
+        Some(COPILOT_CLI_CLIENT) => &COPILOT_CLI,
         _ => &BASE,
     }
 }

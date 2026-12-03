@@ -126,10 +126,10 @@ fn run_mcp(args: Args) -> ExitCode {
     })
 }
 
-/// The variables a host sets to the folder of the plugin it started nonio from: Agent Plugins' own, and the names
-/// Cursor and Claude Code use. Agent Plugins starts a plugin's server in that folder unless told otherwise, and it is
-/// not the person's project.
-const PLUGIN_ROOT_VARS: [&str; 3] = ["PLUGIN_ROOT", "CURSOR_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"];
+/// The variables that name the folder of the plugin nonio was started from: Agent Plugins' own, the names Cursor and
+/// Claude Code use, and the one the plugin's launcher sets itself, since a host need not set any (Copilot CLI 1.0.119
+/// starts the server in the plugin's folder, 2026-12-03). That folder is not the person's project.
+const PLUGIN_ROOT_VARS: [&str; 4] = ["NONIO_PLUGIN_ROOT", "PLUGIN_ROOT", "CURSOR_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"];
 
 fn is_plugin_root(dir: &std::path::Path) -> bool {
     let Ok(dir) = std::fs::canonicalize(dir) else { return false };

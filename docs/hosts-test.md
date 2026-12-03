@@ -73,5 +73,7 @@ Ask each in a new chat, in these words.
 - **Codex** starts nonio in the plugin's folder and doesn't say where the project is: the agent passes `repo` on
   every call, and nonio refuses a call without it. Note whether Codex's sandbox lets nonio write `.nonio/maps`.
 - **Cursor** may run nonio in a sandbox that only writes to `/tmp`: maps then live in `/tmp/nonio` (D32).
-- **Copilot CLI and VS Code** are not measured yet (Q07): the client name, how long a tool call may run, how much
-  text a result can carry, and the folder nonio starts in are the numbers to bring back.
+- **Copilot CLI** names itself `copilot-cli` and starts nonio in the plugin's folder, like Codex, so the agent passes
+  `repo` (1.0.119, 2026-12-03). How long a tool call may run and how much text a result can carry are not measured
+  yet (Q07): nonio gives it the base protocol's limits.
+- **VS Code with Copilot** is not measured yet: its client name is the first thing to bring back.

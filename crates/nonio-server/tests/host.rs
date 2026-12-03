@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use nonio_server::host::{host_of, Asks, HostId, CODEX_CLIENT};
+use nonio_server::host::{host_of, Asks, HostId, CODEX_CLIENT, COPILOT_CLI_CLIENT};
 
 #[test]
 fn knows_claude_code_and_codex_by_the_name_they_send() {
@@ -44,5 +44,19 @@ fn keeps_cursor_on_the_base_protocol_until_it_is_measured() {
     assert_eq!(
         (cursor.wake, cursor.max_wait, cursor.max_output, cursor.page.asks, cursor.embedded_view),
         (base.wake, base.max_wait, base.max_output, base.page.asks, base.embedded_view)
+    );
+}
+
+#[test]
+fn knows_copilot_cli_by_its_name_and_keeps_it_on_the_base_protocol_values() {
+    let copilot = host_of(Some(COPILOT_CLI_CLIENT), None);
+    assert_eq!(copilot.id, HostId::CopilotCli);
+    assert_eq!(copilot.name, "Copilot");
+    assert_eq!(host_of(None, Some("copilot-cli")).id, HostId::CopilotCli);
+    // Its limits aren't measured yet (Q07): the base protocol's, and questions asked in the chat.
+    let base = host_of(None, None);
+    assert_eq!(
+        (copilot.wake, copilot.max_wait, copilot.max_output, copilot.page.asks, copilot.repo_from_env),
+        (base.wake, base.max_wait, base.max_output, base.page.asks, base.repo_from_env)
     );
 }

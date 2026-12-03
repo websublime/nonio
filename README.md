@@ -42,7 +42,7 @@ claude mcp add --scope user nonio -- /path/to/target/release/nonio mcp
 ```
 
 `--repo <dir>` picks the repo (default: the host's project folder, else the current one); `--port <n>` the page
-server's port (default 4317). `NONIO_HOST` forces a host profile (`claude-code`, `codex`, `cursor`, `base`). `NONIO_LOG=<file>` adds the line saying which agent connected to that file, for a host that hides the server's log.
+server's port (default 4317). `NONIO_HOST` forces a host profile (`claude-code`, `codex`, `copilot-cli`, `cursor`, `base`). `NONIO_LOG=<file>` adds the line saying which agent connected to that file, for a host that hides the server's log.
 
 ## Plugin
 

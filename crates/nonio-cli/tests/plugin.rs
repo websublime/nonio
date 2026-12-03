@@ -194,3 +194,51 @@ fn the_launcher_starts_an_installed_nonio_of_this_version() {
     let log = String::from_utf8_lossy(&out.stderr);
     assert!(log.contains(&format!("nonio launcher: starting {} ({VERSION})", env!("CARGO_BIN_EXE_nonio"))), "{log}");
 }
+
+/// Copilot CLI 1.0.119 starts the plugin's server in the plugin's folder (2026-12-03). The launcher says which folder
+/// that is, so nonio asks for `repo` instead of taking the plugin for the person's project, whatever the host sets.
+#[test]
+fn started_by_the_launcher_in_the_plugin_folder_nonio_asks_for_the_repo() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("no node: skipped");
+        return;
+    }
+    let plugin = repo().join("plugin");
+    let mut cmd = Command::new("node");
+    cmd.arg(plugin.join("bin/nonio-mcp.mjs")).current_dir(&plugin).env("NONIO_BIN", env!("CARGO_BIN_EXE_nonio"));
+    for v in [
+        "PLUGIN_ROOT",
+        "CURSOR_PLUGIN_ROOT",
+        "CLAUDE_PLUGIN_ROOT",
+        "CLAUDE_PROJECT_DIR",
+        "NONIO_HOST",
+        "NONIO_PLUGIN_ROOT",
+    ] {
+        cmd.env_remove(v);
+    }
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut read = || -> Value {
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line:?}"))
+    };
+    writeln!(stdin, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18","capabilities":{{}},"clientInfo":{{"name":"copilot-cli","version":"1.0.119"}}}}}}"#).unwrap();
+    read();
+    writeln!(stdin, r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#).unwrap();
+    writeln!(
+        stdin,
+        r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"nonio_open","arguments":{{}}}}}}"#
+    )
+    .unwrap();
+    let r = read();
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("Pass `repo`"), "{r}");
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(log.contains("client \"copilot-cli\" 1.0.119, as Copilot (asks in the chat)"), "{log}");
+}
