@@ -381,6 +381,48 @@
           "text": "fetch(API + '/api/orders/' + id)"
         }
       ]
+    },
+    {
+      "id": "gw-inv",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Invoices through the gateway",
+      "symbol": "gw/src/main/resources/static/app.js#invoices",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 2,
+          "text": "fetch('/edge/billing/api/invoices')"
+        }
+      ]
+    },
+    {
+      "id": "gw-pay",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Pay through the gateway",
+      "symbol": "gw/src/main/resources/static/app.js#pay",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 6,
+          "text": "fetch(`/edge/billing/api/invoices/${id}/pay`, { method: 'POST' })"
+        }
+      ]
+    },
+    {
+      "id": "gw-ghost",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Invoices of an app the repo doesn't have",
+      "symbol": "gw/src/main/resources/static/app.js#ghost",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 10,
+          "text": "fetch('/edge/ghost/api/invoices')"
+        }
+      ]
     }
   ],
   "edges": [
@@ -703,6 +745,62 @@
           "file": "web/src/components/Remote.vue",
           "line": 9,
           "text": "fetch(API + '/api/orders/' + id)"
+        }
+      ]
+    },
+    {
+      "id": "gw-list",
+      "from": "gw-inv",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 2,
+          "text": "fetch('/edge/billing/api/invoices')"
+        }
+      ]
+    },
+    {
+      "id": "gw-pay",
+      "from": "gw-pay",
+      "to": "ipay",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 6,
+          "text": "fetch(`/edge/billing/api/invoices/${id}/pay`, { method: 'POST' })"
+        }
+      ]
+    },
+    {
+      "id": "gw-wrong-handler",
+      "from": "gw-pay",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 6,
+          "text": "fetch(`/edge/billing/api/invoices/${id}/pay`, { method: 'POST' })"
+        }
+      ]
+    },
+    {
+      "id": "gw-no-app",
+      "from": "gw-ghost",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/resources/static/app.js",
+          "line": 10,
+          "text": "fetch('/edge/ghost/api/invoices')"
         }
       ]
     }

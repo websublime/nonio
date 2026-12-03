@@ -174,3 +174,16 @@ fn a_base_from_a_variable_counts_only_when_one_route_of_the_repo_matches() {
     // `API + '/api/orders/' + id` matches OrderController.get and the Nuxt handler `orders/[id].get.ts`: unproven.
     assert_eq!(r.edges["base-ambiguous"].status, Status::Unconfirmed);
 }
+
+#[test]
+fn a_gateway_route_links_a_request_to_the_application_it_names() {
+    let r = report();
+    // gw/application.yml: Path=/edge/billing/**, StripPrefix=2, lb://billing; backend's spring.application.name is
+    // billing. `/edge/billing/api/invoices` goes on as `/api/invoices`: InvoiceController.list.
+    assert_eq!(r.edges["gw-list"].status, Status::Confirmed);
+    assert_eq!(r.edges["gw-list"].proof, Some(Proof::Fact));
+    assert_eq!(r.edges["gw-pay"].status, Status::Confirmed);
+    assert_eq!(r.edges["gw-wrong-handler"].status, Status::Unconfirmed);
+    // lb://ghost names no application of the repo.
+    assert_eq!(r.edges["gw-no-app"].status, Status::Unconfirmed);
+}

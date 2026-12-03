@@ -15,6 +15,7 @@
 
 mod adapters;
 mod clients;
+mod config;
 mod entries;
 mod extract;
 mod fallback;
@@ -194,6 +195,10 @@ impl Scanner {
 
 impl Extractor for Scanner {
     fn extract(&self, repo: &dyn RepoView, path: &str, source: &str) -> Option<FileFacts> {
+        if config::is_spring_config(path) {
+            let spring = config::spring_config(path, source);
+            return Some(FileFacts { hash: hash::hash_text(source), spring, ..FileFacts::empty(path) });
+        }
         if is_graph_file(path) {
             self.graph.extract(repo, path, source)
         } else {
