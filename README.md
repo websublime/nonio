@@ -74,6 +74,19 @@ The repo is a marketplace for each host that installs plugins from git:
 
 [`docs/hosts-test.md`](docs/hosts-test.md) is the check to run in each host before a release.
 
+> [!WARNING]
+> **Asking on the map works only in Claude Code.** The question box on the map page needs a host that can keep a
+> tool call waiting in the background and wake the session when the person asks. Today only Claude Code does
+> (`nonio_listen`).
+>
+> - **Cursor, Codex, Copilot (CLI and VS Code):** the box is off by design (D10). The page tells you to ask in the
+>   agent's chat instead, and the answer still lights up on the map.
+> - **Claude Code:** the box works while the session listens. It doesn't when:
+>   - nonio is older than 0.1.5: Claude Code was put on the base protocol and never listened;
+>   - nobody asked on the map for about two hours: nonio stops listening on purpose, and the page says Claude Code
+>     isn't listening. Say "listen to nonio" in Claude Code to start again;
+>   - the session is busy (the question waits for the turn to end) or closed (nobody picks it up).
+
 Releases are built by `dist` from a `v*` tag (`dist-workspace.toml`, `.github/workflows/release.yml`): a GitHub
 Release with archives for macOS, Linux and Windows, and shell and PowerShell installers. The npm
 packages are built from those archives by [`tools/npm-packages`](tools/npm-packages/README.md): one per platform with
