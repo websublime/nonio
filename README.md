@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/nonio-banner.jpg" alt="nonio://" width="100%">
+</p>
+
 # nonio://
 
 Interactive maps of how code works, where every box and every arrow is checked against the code by a deterministic
