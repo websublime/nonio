@@ -11,8 +11,9 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use nonio_facts::{
-    client_sites, find_fetch_sites, matches_any, settle_calls, site_route, squash, unique_route, wrapper_called,
-    CallFact, EntryKind, Extractor, FileFacts, RepoView, RouteFact, SourceFile, SymbolFact, Through,
+    client_sites, find_fetch_sites, gateway_target, is_loopback, match_route, matches_any, settle_calls, site_route,
+    squash, unique_route, wrapper_called, CallFact, EntryKind, Extractor, FetchSite, FileFacts, RepoView, RouteFact,
+    SourceFile, SpringConfig, SymbolFact, Through,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -227,11 +228,56 @@ pub struct Facts<'a> {
     extractor: &'a dyn Extractor,
     cache: RefCell<HashMap<String, Option<Rc<FileFacts>>>>,
     routes: std::cell::OnceCell<Rc<[RouteFact]>>,
+    apps: std::cell::OnceCell<Rc<[App]>>,
 }
+
+/// A Spring Boot application of the repo: the folder of its build file and what its configuration says.
+#[derive(Debug, Clone)]
+struct App {
+    folder: String,
+    config: SpringConfig,
+}
+
+/// Build files that make a folder an application (D36).
+const BUILD_FILES: [&str; 3] = ["pom.xml", "build.gradle", "build.gradle.kts"];
 
 impl<'a> Facts<'a> {
     fn new(repo: &'a dyn Reader, fallback: Option<&'a dyn Reader>, extractor: &'a dyn Extractor) -> Self {
-        Self { view: View { repo, fallback }, extractor, cache: RefCell::default(), routes: Default::default() }
+        Self {
+            view: View { repo, fallback },
+            extractor,
+            cache: RefCell::default(),
+            routes: Default::default(),
+            apps: Default::default(),
+        }
+    }
+
+    /// The Spring Boot applications of this version of the repo: every configuration file with settings, under the
+    /// nearest folder with a build file (one with none belongs to no application and is left out).
+    fn apps(&self) -> Rc<[App]> {
+        self.apps
+            .get_or_init(|| {
+                let files = self.view.repo.list();
+                let mut out = Vec::new();
+                for p in files.iter().filter(|p| is_spring_config(p)) {
+                    let Some(config) = self.get(p).and_then(|f| f.spring.clone()) else { continue };
+                    let mut dir = p.as_str();
+                    let folder = loop {
+                        let Some(i) = dir.rfind('/') else {
+                            break BUILD_FILES.iter().any(|b| self.view.repo.has(b)).then(String::new);
+                        };
+                        dir = &dir[..i];
+                        if BUILD_FILES.iter().any(|b| self.view.repo.has(&format!("{dir}/{b}"))) {
+                            break Some(dir.to_string());
+                        }
+                    };
+                    if let Some(folder) = folder {
+                        out.push(App { folder, config });
+                    }
+                }
+                out.into()
+            })
+            .clone()
     }
 
     /// Every route of this version of the repo, read from each code file once, when a check first needs them.
@@ -275,6 +321,44 @@ impl<'a> Facts<'a> {
     fn symbol(&self, symbol: &str) -> Option<SymbolFact> {
         self.get(file_of(symbol))?.symbols.iter().find(|s| s.id == symbol).cloned()
     }
+}
+
+fn is_spring_config(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    ["application", "bootstrap"]
+        .iter()
+        .any(|s| ["yml", "yaml", "properties"].iter().any(|e| name == format!("{s}.{e}")))
+}
+
+fn in_folder(file: &str, folder: &str) -> bool {
+    folder.is_empty() || file.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))
+}
+
+/// The route a site in a Spring Cloud Gateway application reaches through it (D37): the gateway route of the
+/// application the site is in takes the request, `lb://<name>` names exactly one application of the repo by its
+/// `spring.application.name`, and the path left after `StripPrefix` (behind that application's base path) matches
+/// one of its routes. `None` when no gateway route takes the request. `Some(None)` when one does but the request
+/// can't be followed, or the gateway application's own routes also match it.
+fn through_gateway(side: &Side<'_>, site: &FetchSite) -> Option<Option<RouteFact>> {
+    if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
+        return None;
+    }
+    let apps = side.facts.apps();
+    let gw = apps
+        .iter()
+        .filter(|a| !a.config.gateway.is_empty() && in_folder(&site.file, &a.folder))
+        .max_by_key(|a| a.folder.len())?;
+    let (route, down) = gateway_target(&gw.config.gateway, &site.method, &site.url)?;
+    let all = side.facts.all_routes();
+    let own: Vec<RouteFact> = all.iter().filter(|r| in_folder(&r.file, &gw.folder)).cloned().collect();
+    if site_route(site, &own).is_some() {
+        return Some(None);
+    }
+    let mut named = apps.iter().filter(|a| a.config.name.as_deref() == Some(route.service.as_str()));
+    let (Some(target), None) = (named.next(), named.next()) else { return Some(None) };
+    let down = format!("{}{down}", target.config.base_path.as_deref().unwrap_or("").trim_end_matches('/'));
+    let theirs: Vec<RouteFact> = all.iter().filter(|r| in_folder(&r.file, &target.folder)).cloned().collect();
+    Some(match_route(&site.method, &down, false, &theirs).map(|(r, _)| r.clone()))
 }
 
 /// Extensions of the files an extractor may find routes in.
@@ -900,6 +984,8 @@ fn requests_route(
         // A site behind a base that isn't literal text counts only when one route of the whole repo matches (D37).
         let route = if site.loose {
             unique_route(site, &side.facts.all_routes()).filter(|r| routes.contains(r)).cloned()
+        } else if let Some(through) = through_gateway(side, site) {
+            through.filter(|r| routes.contains(r))
         } else {
             site_route(site, routes).map(|(r, _)| r.clone())
         };

@@ -143,6 +143,38 @@ pub struct FileFacts {
     /// Functions that send a request through a client with a URL taken from their parameter.
     #[serde(default)]
     pub wrappers: Vec<WrapperFact>,
+    /// What a Spring Boot `application.yml` or `application.properties` says, in literal text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spring: Option<SpringConfig>,
+}
+
+/// The settings of a Spring Boot `application.{yml,yaml,properties}` (or `bootstrap.*`) that link requests to
+/// applications, read from the documents of the default profile and only where the value is literal text (D37).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpringConfig {
+    /// `spring.application.name`: the name `lb://<name>` and service discovery know the application by.
+    pub name: Option<String>,
+    /// `server.servlet.context-path` or `spring.webflux.base-path`, in front of every route of the application.
+    pub base_path: Option<String>,
+    /// Spring Cloud Gateway routes (`spring.cloud.gateway.routes`, or `spring.cloud.gateway.server.webflux.routes`).
+    pub gateway: Vec<GatewayRoute>,
+}
+
+/// One Spring Cloud Gateway route that sends requests on to an application by name: only `lb://<name>` URIs, `Path`
+/// (and `Method`) predicates and the `StripPrefix` filter. A route with another predicate or a filter that rewrites
+/// the path is left out: what it sends where isn't known from its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GatewayRoute {
+    pub id: String,
+    /// The path patterns, as written: `/api/customer/**` or a literal path.
+    pub paths: Vec<String>,
+    /// Upper case methods of a `Method` predicate; empty for any.
+    pub methods: Vec<String>,
+    /// `StripPrefix=<n>`: path segments dropped before the request goes on.
+    pub strip: usize,
+    /// The application name of `lb://<name>`.
+    pub service: String,
 }
 
 /// A function that sends a request through a client library, an instance or another wrapper, with the URL made from
@@ -238,6 +270,7 @@ impl FileFacts {
             clients: Vec::new(),
             requests: Vec::new(),
             wrappers: Vec::new(),
+            spring: None,
         }
     }
 }

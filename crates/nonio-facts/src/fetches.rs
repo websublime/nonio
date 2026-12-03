@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::contract::{CallFact, ClientFact, FileFacts, RouteFact, SymbolFact, SymbolKind, WrapperFact};
+use crate::contract::{CallFact, ClientFact, FileFacts, GatewayRoute, RouteFact, SymbolFact, SymbolKind, WrapperFact};
 
 /// A call that sends an HTTP request to a URL known (at least in part) from the source text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -855,6 +855,65 @@ pub fn match_route<'r>(
     Some((route, if sure { MatchConfidence::Syntactic } else { MatchConfidence::Inferred }))
 }
 
+/// Where a gateway sends a request: the one route of `routes` whose `Path` (and `Method`) predicates take it, and
+/// the path it goes on with after `StripPrefix`. `None` when no route takes it, when more than one might (the winner
+/// then depends on `order`), or when a `Method` predicate can't be decided because the method is unknown.
+pub fn gateway_target<'g>(routes: &'g [GatewayRoute], method: &str, url: &str) -> Option<(&'g GatewayRoute, String)> {
+    let segs: Vec<&str> = url.split('/').filter(|s| !s.is_empty()).collect();
+    let mut hit: Option<&GatewayRoute> = None;
+    for r in routes {
+        let takes: Vec<Option<bool>> = r.paths.iter().map(|p| pattern_takes(p, &segs)).collect();
+        if takes.contains(&None) && !takes.contains(&Some(true)) {
+            return None; // a value not known in the URL decides whether this route takes it
+        }
+        if !takes.contains(&Some(true)) {
+            continue;
+        }
+        if !r.methods.is_empty() && !r.methods.iter().any(|m| m == method) {
+            if method == UNKNOWN_METHOD {
+                return None;
+            }
+            continue;
+        }
+        if hit.is_some() {
+            return None;
+        }
+        hit = Some(r);
+    }
+    let r = hit?;
+    if r.strip > segs.len() {
+        return None;
+    }
+    Some((r, format!("/{}", segs[r.strip..].join("/"))))
+}
+
+/// Whether a gateway `Path` pattern (Spring's path patterns: `**` at the end, `*` and `{name}` for one segment) takes
+/// a request path: `Some(true)` or `Some(false)`, and `None` when a `{}` in the request (a value not known) stands
+/// where the pattern has literal text.
+fn pattern_takes(pattern: &str, segs: &[&str]) -> Option<bool> {
+    let pat: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let (pat, rest) = match pat.split_last() {
+        Some((&"**", head)) => (head, true),
+        _ => (&pat[..], false),
+    };
+    if segs.len() < pat.len() || (!rest && segs.len() != pat.len()) {
+        return Some(false);
+    }
+    let mut sure = true;
+    for (p, s) in pat.iter().zip(segs) {
+        let any = *p == "*" || (p.starts_with('{') && p.ends_with('}') && !p[1..].contains('{'));
+        if any || p == s {
+            continue;
+        }
+        if s.contains("{}") {
+            sure = false;
+        } else {
+            return Some(false);
+        }
+    }
+    sure.then_some(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1147,6 +1206,44 @@ mod tests {
         let mut far = site("GET", "/api/user");
         far.host = Some("api.other.com".into());
         assert!(unique_route(&far, &one).is_none());
+    }
+
+    fn gw(id: &str, paths: &[&str], methods: &[&str], strip: usize, service: &str) -> GatewayRoute {
+        GatewayRoute {
+            id: id.into(),
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            methods: methods.iter().map(|m| m.to_string()).collect(),
+            strip,
+            service: service.into(),
+        }
+    }
+
+    #[test]
+    fn a_gateway_route_sends_the_path_on_without_its_stripped_prefix() {
+        let routes = [
+            gw("customers", &["/api/customer/**"], &[], 2, "customers-service"),
+            gw("vets", &["/api/vet/**"], &[], 2, "vets-service"),
+            gw("visits", &["/api/visit/owners/{ownerId}/pets/**"], &["GET"], 2, "visits-service"),
+        ];
+        let go = |m: &str, u: &str| gateway_target(&routes, m, u).map(|(r, down)| format!("{} {down}", r.service));
+        assert_eq!(go("GET", "/api/customer/owners/{}").as_deref(), Some("customers-service /owners/{}"));
+        assert_eq!(go("PUT", "/api/customer/owners/{}").as_deref(), Some("customers-service /owners/{}"));
+        assert_eq!(go("GET", "/api/vet/vets").as_deref(), Some("vets-service /vets"));
+        assert_eq!(
+            go("GET", "/api/visit/owners/{}/pets/7/visits").as_deref(),
+            Some("visits-service /owners/{}/pets/7/visits")
+        );
+        // The `Method` predicate: another method, or one not known, doesn't take the route.
+        assert_eq!(go("POST", "/api/visit/owners/1/pets/7/visits"), None);
+        assert_eq!(go(UNKNOWN_METHOD, "/api/visit/owners/1/pets/7/visits"), None);
+        assert_eq!(go("GET", "/api/gateway/owners/1"), None);
+        assert_eq!(go("GET", "/api/customers"), None, "a prefix is whole segments");
+        assert_eq!(go("GET", "/api/{}/vets"), None, "the unknown segment decides the route");
+        // Two routes that take the same request: which one wins depends on `order`, so neither is proof.
+        let twice = [gw("a", &["/api/**"], &[], 1, "a"), gw("b", &["/api/x/**"], &[], 2, "b")];
+        assert!(gateway_target(&twice, "GET", "/api/x/1").is_none());
+        // StripPrefix beyond the path: nothing left to route.
+        assert!(gateway_target(&[gw("s", &["/a/**"], &[], 3, "s")], "GET", "/a/b").is_none());
     }
 
     #[test]

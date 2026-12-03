@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      routes:
+        - id: billing
+          uri: lb://billing
+          predicates:
+            - Path=/edge/billing/**
+          filters:
+            - StripPrefix=2
+        - id: ghost
+          uri: lb://ghost
+          predicates:
+            - Path=/edge/ghost/**
+          filters:
+            - StripPrefix=2
