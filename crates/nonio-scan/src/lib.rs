@@ -195,6 +195,10 @@ impl Scanner {
 
 impl Extractor for Scanner {
     fn extract(&self, repo: &dyn RepoView, path: &str, source: &str) -> Option<FileFacts> {
+        if config::is_compose(path) {
+            let services = config::compose_services(path, source);
+            return Some(FileFacts { hash: hash::hash_text(source), services, ..FileFacts::empty(path) });
+        }
         if config::is_spring_config(path) {
             let spring = config::spring_config(path, source);
             return Some(FileFacts { hash: hash::hash_text(source), spring, ..FileFacts::empty(path) });
