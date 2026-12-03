@@ -146,6 +146,24 @@ pub struct FileFacts {
     /// What a Spring Boot `application.yml` or `application.properties` says, in literal text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spring: Option<SpringConfig>,
+    /// The services of a Docker Compose file (`compose.yaml`, `docker-compose.yml`, …).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<ComposeService>,
+}
+
+/// A service of a Docker Compose file, as written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposeService {
+    pub name: String,
+    /// The `build` context, as a repo path (`""` for the repo root); `None` when the service only runs an image or the
+    /// context isn't literal text.
+    pub build: Option<String>,
+    pub image: Option<String>,
+    /// `environment`, in order: the value when it is written in the file (it may hold `${…}`), `None` when the
+    /// variable is only passed through from where compose runs.
+    pub environment: Vec<(String, Option<String>)>,
+    pub depends_on: Vec<String>,
 }
 
 /// The settings of a Spring Boot `application.{yml,yaml,properties}` (or `bootstrap.*`) that link requests to
@@ -159,6 +177,10 @@ pub struct SpringConfig {
     pub base_path: Option<String>,
     /// Spring Cloud Gateway routes (`spring.cloud.gateway.routes`, or `spring.cloud.gateway.server.webflux.routes`).
     pub gateway: Vec<GatewayRoute>,
+    /// `spring.datasource.url` as written, `${…}` placeholders and all: compose may fill them in
+    /// ([`crate::service_links`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datasource: Option<String>,
 }
 
 /// One Spring Cloud Gateway route that sends requests on to an application by name: only `lb://<name>` URIs, `Path`
@@ -271,6 +293,7 @@ impl FileFacts {
             requests: Vec::new(),
             wrappers: Vec::new(),
             spring: None,
+            services: Vec::new(),
         }
     }
 }

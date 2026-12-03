@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use nonio_facts::{GatewayRoute, SpringConfig};
+use nonio_facts::{ComposeService, GatewayRoute, SpringConfig};
 use yaml_rust2::{Yaml, YamlLoader};
 
 /// Whether `path` is a Spring Boot configuration file of the default profile.
@@ -33,8 +33,76 @@ pub fn spring_config(path: &str, text: &str) -> Option<SpringConfig> {
         name: literal("spring.application.name"),
         base_path: literal("server.servlet.contextpath").or_else(|| literal("spring.webflux.basepath")),
         gateway: gateway_routes(&flat),
+        datasource: flat.get("spring.datasource.url").filter(|v| !v.is_empty()).cloned(),
     };
     (config != SpringConfig::default()).then_some(config)
+}
+
+/// Whether `path` is a Docker Compose file of the default set (not an override such as `docker-compose.dev.yml`).
+pub fn is_compose(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    matches!(name, "compose.yaml" | "compose.yml" | "docker-compose.yaml" | "docker-compose.yml")
+}
+
+/// The services of a compose file at `path`, with `build` contexts as repo paths.
+pub fn compose_services(path: &str, text: &str) -> Vec<ComposeService> {
+    let Ok(docs) = YamlLoader::load_from_str(text) else { return Vec::new() };
+    let Some(Yaml::Hash(services)) = docs.first().map(|d| &d["services"]) else { return Vec::new() };
+    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+    let scalar = |y: &Yaml| match y {
+        Yaml::String(s) | Yaml::Real(s) => Some(s.clone()),
+        Yaml::Integer(i) => Some(i.to_string()),
+        Yaml::Boolean(b) => Some(b.to_string()),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for (name, s) in services {
+        let Some(name) = scalar(name) else { continue };
+        let context = match &s["build"] {
+            Yaml::String(c) => Some(c.clone()),
+            b @ Yaml::Hash(_) => match &b["context"] {
+                Yaml::String(c) => Some(c.clone()),
+                Yaml::BadValue => Some(".".into()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let build = context.filter(|c| !c.contains("${") && !c.contains("://")).and_then(|c| repo_path(dir, &c));
+        let environment = match &s["environment"] {
+            Yaml::Hash(h) => h.iter().filter_map(|(k, v)| Some((scalar(k)?, scalar(v)))).collect(),
+            Yaml::Array(a) => a
+                .iter()
+                .filter_map(scalar)
+                .map(|e| match e.split_once('=') {
+                    Some((k, v)) => (k.to_string(), Some(v.to_string())),
+                    None => (e, None),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let depends_on = match &s["depends_on"] {
+            Yaml::Array(a) => a.iter().filter_map(scalar).collect(),
+            Yaml::Hash(h) => h.keys().filter_map(scalar).collect(),
+            _ => Vec::new(),
+        };
+        out.push(ComposeService { name, build, image: scalar(&s["image"]), environment, depends_on });
+    }
+    out
+}
+
+/// `rel` (relative to the folder `dir`) as a repo path; `None` when it leaves the repo.
+fn repo_path(dir: &str, rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for p in rel.trim_end_matches('/').split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 /// A key in Spring's relaxed form: lower case, no `-` or `_`, `[i]` kept.
@@ -287,6 +355,50 @@ spring.cloud.gateway.routes:
         let routes: Vec<String> =
             c.gateway.iter().map(|r| format!("{} {:?} {:?} {}", r.id, r.paths, r.methods, r.strip)).collect();
         assert_eq!(routes, ["expanded [\"/d/**\"] [\"GET\", \"POST\"] 1"]);
+    }
+
+    #[test]
+    fn reads_compose_services_with_their_build_folder_and_environment() {
+        let yml = r#"services:
+  mysql:
+    image: mysql:8.2
+    environment:
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+      - MYSQL_USER
+  backend:
+    depends_on:
+      - mysql
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DB_HOST: mysql:3306
+      PORT: 8080
+  web:
+    build: ../outside/../web
+"#;
+        let s = compose_services("deploy/docker-compose.yml", yml);
+        let got: Vec<String> = s
+            .iter()
+            .map(|s| format!("{} {:?} {:?} {:?} {:?}", s.name, s.build, s.image, s.environment, s.depends_on))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "mysql None Some(\"mysql:8.2\") [(\"MYSQL_ALLOW_EMPTY_PASSWORD\", Some(\"yes\")), (\"MYSQL_USER\", None)] []",
+                "backend Some(\"deploy/backend\") None [(\"DB_HOST\", Some(\"mysql:3306\")), (\"PORT\", Some(\"8080\"))] [\"mysql\"]",
+                "web Some(\"web\") None [] []",
+            ]
+        );
+        assert!(
+            is_compose("docker-compose.yml") && is_compose("a/compose.yaml") && !is_compose("docker-compose.dev.yml")
+        );
+        let ds = spring_config(
+            "application.yml",
+            "spring:\n  datasource:\n    url: jdbc:mysql://${DB_HOST}/${DB_DATABASE}\n",
+        )
+        .unwrap();
+        assert_eq!(ds.datasource.as_deref(), Some("jdbc:mysql://${DB_HOST}/${DB_DATABASE}"));
     }
 
     #[test]
