@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use indexmap::{IndexMap, IndexSet};
 use nonio_facts::{
-    client_sites, find_fetch_sites, match_route, wrapper_called, EntryKind, SourceFile, SymbolKind, Through,
+    client_sites, find_fetch_sites, site_route, wrapper_called, EntryKind, SourceFile, SymbolKind, Through,
 };
 use regex::Regex;
 
@@ -158,7 +158,7 @@ pub fn head_start(root: &Path) -> HeadStart {
         .into_iter()
         .filter(|site| wrapper_called(site, calls.get(site.file.as_str()).copied().unwrap_or(&[])))
         .filter_map(|site| {
-            let (route, _) = match_route(&site.method, &site.url, site.exact, &routes)?;
+            let (route, _) = site_route(&site, &routes)?;
             Some(format!(
                 "  - {} sends {} {} → {}",
                 site.from,

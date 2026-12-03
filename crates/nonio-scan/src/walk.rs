@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use nonio_facts::{
-    url_path, CallConfidence, CallFact, ClientFact, RequestFact, RouteFact, SymbolFact, SymbolKind, WrapperFact,
+    url_host, url_path, CallConfidence, CallFact, ClientFact, Options, RequestFact, RouteFact, SymbolFact, SymbolKind,
+    WrapperFact,
 };
 use oxc_ast::ast::*;
 use oxc_ast_visit::{walk, Visit};
@@ -142,15 +143,42 @@ fn url_literal(e: &Expression<'_>) -> Option<(String, bool)> {
     }
 }
 
-/// `{ method: 'post' }` in a request's options, upper case.
-fn option_method(e: &Expression<'_>) -> Option<String> {
-    let o = unwrap(e).object()?;
-    o.properties.iter().find_map(|p| match p {
-        ObjectPropertyKind::ObjectProperty(p) if key_name(&p.key, p.computed).as_deref() == Some("method") => {
-            str_value(Some(&p.value)).map(|m| m.to_uppercase())
+/// What a request's options argument says about its method, as [`nonio_facts::Options`] reads it in text:
+/// `{ method: 'post' }` is `Literal("POST")`, `opts` or `{ ...opts }` is `Passed`, a call is `Unknown`.
+fn options_of(e: Option<&Expression<'_>>) -> Options {
+    let Some(e) = e else { return Options::Absent };
+    fn named(x: &Expression<'_>) -> bool {
+        match unwrap(x) {
+            U::E(Expression::Identifier(_)) => true,
+            U::M(MemberExpression::StaticMemberExpression(m)) => named(&m.object),
+            _ => false,
         }
-        _ => None,
-    })
+    }
+    let Some(o) = unwrap(e).object() else {
+        return if named(e) { Options::Passed } else { Options::Unknown };
+    };
+    let mut state = Options::Plain;
+    for p in &o.properties {
+        match p {
+            ObjectPropertyKind::SpreadProperty(sp) => {
+                state = match state {
+                    Options::Plain | Options::Passed if named(&sp.argument) => Options::Passed,
+                    _ => Options::Unknown,
+                };
+            }
+            ObjectPropertyKind::ObjectProperty(p) if key_name(&p.key, p.computed).as_deref() == Some("method") => {
+                state = match str_value(Some(&p.value)) {
+                    Some(m) if !p.shorthand && !p.method && m.chars().all(|c| c.is_ascii_alphabetic()) => {
+                        Options::Literal(m.to_uppercase())
+                    }
+                    _ => Options::Unknown,
+                };
+            }
+            ObjectPropertyKind::ObjectProperty(p) if p.computed => state = Options::Unknown,
+            ObjectPropertyKind::ObjectProperty(_) => {}
+        }
+    }
+    state
 }
 
 fn key_name(key: &PropertyKey<'_>, computed: bool) -> Option<String> {
@@ -1133,7 +1161,7 @@ impl<'a, 'c> Walker<'a, 'c> {
                 _ => return,
             }
         };
-        let option = arg_expr(args.get(1)).and_then(option_method);
+        let option = options_of(arg_expr(args.get(1)));
         if let Some(prefix) = self.param_url(first) {
             // Only through a client (a library, an instance, a method call on an imported one) or a wrapper of this
             // file: a function that passes its parameter on to any other function is not a request.
@@ -1141,7 +1169,12 @@ impl<'a, 'c> Walker<'a, 'c> {
                 return;
             }
             let Some(cur) = self.current else { return };
-            let w = WrapperFact { id: self.symbols[cur].id.clone(), via, prefix, method: method.or(option) };
+            let w = WrapperFact {
+                id: self.symbols[cur].id.clone(),
+                via,
+                prefix,
+                method: method.or(option.wrapper_method()),
+            };
             if !self.wrappers.iter().any(|x| x.id == w.id) {
                 self.wrappers.push(w);
             }
@@ -1149,14 +1182,15 @@ impl<'a, 'c> Walker<'a, 'c> {
         }
         let Some((url, exact)) = url_literal(first) else { return };
         // ky and got take paths without the leading `/` under a `prefixUrl`; anything else must look like a path.
+        let host = url_host(&url);
         let url = match url_path(&url) {
             Some(u) => u,
             None if known && !url.contains("://") => format!("/{url}"),
             None => return,
         };
-        let method = method.or(option).unwrap_or_else(|| "GET".into());
+        let method = method.unwrap_or_else(|| option.call_method());
         let from = self.current.map_or_else(|| self.path.to_string(), |c| self.symbols[c].id.clone());
-        let r = RequestFact { from, method, url, exact, via };
+        let r = RequestFact { from, method, url, host, exact, via };
         if !self.requests.contains(&r) {
             self.requests.push(r);
         }

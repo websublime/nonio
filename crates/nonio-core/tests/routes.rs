@@ -149,3 +149,18 @@ fn wrappers_around_clients_carry_their_prefix() {
     // billing.ts#mirrorGet(path) → external.get(path), whose base URL comes from the environment.
     assert_eq!(r.edges["wrapped-unknown"].status, Status::Unconfirmed);
 }
+
+#[test]
+fn a_method_built_at_runtime_never_confirms_the_get_handler() {
+    let r = report();
+    // `request('/orders', jsonRequest('POST', order))`: the method is not literal text. GET and POST /api/orders have
+    // different handlers, so the arrow to the GET handler (`list`) is not proven (D37).
+    assert_eq!(r.edges["built-options"].status, Status::Unconfirmed);
+}
+
+#[test]
+fn a_request_to_another_host_never_matches_a_local_route() {
+    let r = report();
+    // `fetch('https://orders.example.com/api/orders')` has the path of `GET /api/orders`, on another host.
+    assert_eq!(r.edges["other-host"].status, Status::Unconfirmed);
+}

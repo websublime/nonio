@@ -325,6 +325,34 @@
           "text": "mirrorGet('/invoices')"
         }
       ]
+    },
+    {
+      "id": "save",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Order is saved",
+      "symbol": "web/src/components/OrderSave.vue#save",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderSave.vue",
+          "line": 9,
+          "text": "request('/orders', jsonRequest('POST', order))"
+        }
+      ]
+    },
+    {
+      "id": "mirror-host",
+      "area": "ui",
+      "kind": "entry",
+      "name": "Orders mirrored elsewhere",
+      "symbol": "web/src/components/OrderSave.vue#mirror",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderSave.vue",
+          "line": 13,
+          "text": "fetch('https://orders.example.com/api/orders')"
+        }
+      ]
     }
   ],
   "edges": [
@@ -591,6 +619,34 @@
           "file": "web/src/components/Billing.vue",
           "line": 13,
           "text": "mirrorGet('/invoices')"
+        }
+      ]
+    },
+    {
+      "id": "built-options",
+      "from": "save",
+      "to": "olist",
+      "kind": "request",
+      "label": "saves",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderSave.vue",
+          "line": 9,
+          "text": "request('/orders', jsonRequest('POST', order))"
+        }
+      ]
+    },
+    {
+      "id": "other-host",
+      "from": "mirror-host",
+      "to": "olist",
+      "kind": "request",
+      "label": "loads",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderSave.vue",
+          "line": 13,
+          "text": "fetch('https://orders.example.com/api/orders')"
         }
       ]
     }

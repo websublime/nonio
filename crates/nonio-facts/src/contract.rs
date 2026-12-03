@@ -175,10 +175,13 @@ pub struct ClientFact {
 pub struct RequestFact {
     /// Enclosing symbol id, or the file path for top-level code.
     pub from: String,
-    /// Upper case.
+    /// Upper case; [`crate::UNKNOWN_METHOD`] when the options at the call are not literal text.
     pub method: String,
     /// The URL written at the call: path only, query dropped, `${…}` → `{}`.
     pub url: String,
+    /// `host[:port]` when the URL at the call is absolute, lower case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     /// The URL at the call has no template holes.
     pub exact: bool,
     /// `vendor:<lib>` for a call on the library itself, or the id of the [`ClientFact`] it goes through.
