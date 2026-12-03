@@ -155,7 +155,9 @@ child.on('exit', (code, signal) => {
 });
 `;
 
-const readme = (scope) => `# ${scope}/nonio
+const readme = (scope) => `<img src="https://raw.githubusercontent.com/websublime/nonio/main/docs/assets/brand/nonio-icon-256.png" alt="nonio://" width="96">
+
+# ${scope}/nonio
 
 nonio:// draws interactive maps of how your code works, and checks every box and arrow against the code before it is
 shown. Your coding agent starts it as an MCP server:

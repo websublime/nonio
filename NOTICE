@@ -19,7 +19,7 @@ Parts of nonio are derived from software under the MIT license below
 - crates/nonio-server/tests/{bridge,request,maker,hints,changes,explainer,fixes,
   reply,server,offers,selection,stop,screens,channel}.rs.
 - crates/nonio-server/examples/preview.rs and crates/nonio-cli/src/main.rs.
-- viewer/, with its tests (the logo is new).
+- viewer/, with its tests (the logo and icons are new).
 - plugin/skills/nonio/SKILL.md, and the layout of plugin/ and
   .cursor-plugin/marketplace.json.
 
