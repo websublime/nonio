@@ -106,6 +106,10 @@ cargo test
 The tests in `crates/nonio-core/tests` run the checker on facts from `nonio-scan` and assert that those equal the
 recorded facts in `crates/nonio-core/tests/fixtures/recorded-facts.json`.
 
+## Brand
+
+The logo, icons and colours are in [docs/brand.md](docs/brand.md).
+
 ## License
 
 MIT. Some parts carry third-party MIT copyright notices; see [NOTICE](NOTICE).
