@@ -575,6 +575,36 @@ export async function load(id: string, client: typeof api) {
 }
 
 #[test]
+fn client_requests_keep_the_host_and_an_unknown_method() {
+    let src = r#"import axios from 'axios';
+import ky from 'ky';
+
+export async function load(opts: object, body: object) {
+  await axios.get('https://api.stripe.com/v1/charges');
+  await ky('/api/a', opts);
+  await ky('/api/b', { ...opts });
+  await ky('/api/c', { headers: {} });
+  await ky('/api/d', { ...build('PUT'), method: 'patch' });
+  await ky('/api/e', build('POST', body));
+}
+"#;
+    let f = facts_at(src, "src/pay.ts");
+    let requests: Vec<String> =
+        f.requests.iter().map(|r| format!("{} {} {:?}", r.method, r.url, r.host.as_deref())).collect();
+    assert_eq!(
+        requests,
+        [
+            "GET /v1/charges Some(\"api.stripe.com\")",
+            "? /api/a None",
+            "? /api/b None",
+            "GET /api/c None",
+            "PATCH /api/d None",
+            "? /api/e None",
+        ]
+    );
+}
+
+#[test]
 fn wrappers_around_http_clients() {
     let src = r#"import axios from 'axios';
 import { log } from './log';

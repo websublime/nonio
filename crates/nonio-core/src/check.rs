@@ -11,8 +11,8 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use nonio_facts::{
-    client_sites, find_fetch_sites, match_route, matches_any, settle_calls, squash, wrapper_called, CallFact,
-    EntryKind, Extractor, FileFacts, RepoView, SourceFile, SymbolFact, Through,
+    client_sites, find_fetch_sites, matches_any, settle_calls, site_route, squash, wrapper_called, CallFact, EntryKind,
+    Extractor, FileFacts, RepoView, SourceFile, SymbolFact, Through,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -880,7 +880,7 @@ fn requests_route(
         if site.file != file || symbol.is_some_and(|s| !within(&site.from, s)) || !wrapper_called(site, &calls) {
             return false;
         }
-        match_route(&site.method, &site.url, site.exact, routes).is_some_and(|(route, _)| match handler {
+        site_route(site, routes).is_some_and(|(route, _)| match handler {
             Some(h) => route.handler.as_deref() == Some(h),
             None => true,
         })

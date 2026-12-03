@@ -17,10 +17,14 @@ pub struct FetchSite {
     pub file: String,
     /// Enclosing symbol id, or the file path for top-level code.
     pub from: String,
-    /// Upper case; GET when the call doesn't say.
+    /// Upper case: the method written as literal text, GET when the call sends no method at all, and
+    /// [`UNKNOWN_METHOD`] when the options are not literal text (a variable, a call, a spread).
     pub method: String,
     /// Path only, query dropped, `${…}` → `{}`.
     pub url: String,
+    /// `host[:port]` of an absolute URL, lower case; `None` for a path. A request to a host matches no route of
+    /// this repo unless the host is loopback ([`site_route`]).
+    pub host: Option<String>,
     /// The whole URL is literal text at the call (no template holes, no wrapper prefix).
     pub exact: bool,
     /// Wrapper or client the call goes through (`request`, `vendor:axios`, `src/http.ts#api`), `None` for a direct
@@ -29,6 +33,55 @@ pub struct FetchSite {
     /// For a call to a wrapper: the wrapper's symbol id. The call is found by its name in the text, so it counts
     /// only where a call fact (resolved by scope or import) shows the site calling that symbol ([`wrapper_called`]).
     pub wrapper: Option<String>,
+}
+
+/// The method of a request whose options are not literal text: `fetch(url, opts)`,
+/// `request(url, jsonRequest('POST', body))`. Never read as GET (D37).
+pub const UNKNOWN_METHOD: &str = "?";
+
+/// What the options argument of a request says about its method.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Options {
+    /// No options argument.
+    Absent,
+    /// An object literal with no `method` key and no spread.
+    Plain,
+    /// An object literal whose last word on the method is `method: "<literal>"` (upper case here).
+    Literal(String),
+    /// A name (`opts`, `init.x`), or an object literal that spreads names and sets no method: options handed on.
+    Passed,
+    /// Anything else: a call, a non-literal `method`, a spread of a call, a literal method a spread may override.
+    Unknown,
+}
+
+impl Options {
+    /// The method of a request sent with these options at the call itself.
+    pub fn call_method(&self) -> String {
+        match self {
+            Self::Absent | Self::Plain => "GET".into(),
+            Self::Literal(m) => m.clone(),
+            Self::Passed | Self::Unknown => UNKNOWN_METHOD.into(),
+        }
+    }
+
+    /// The method a wrapper fixes when these are the options of the request it sends: `None` when it hands the
+    /// options of its own call on ([`Options::Passed`]), so the call decides.
+    pub fn wrapper_method(&self) -> Option<String> {
+        match self {
+            Self::Passed => None,
+            o => Some(o.call_method()),
+        }
+    }
+}
+
+/// Whether a `host[:port]` is this machine.
+pub fn is_loopback(host: &str) -> bool {
+    let name = if host.starts_with('[') {
+        host.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
+    } else {
+        host.split(':').next().unwrap_or_default().to_string()
+    };
+    name == "localhost" || name.starts_with("127.") || name == "[::1]" || name == "0.0.0.0"
 }
 
 /// A source file with its symbols, as [`find_fetch_sites`] reads it.
@@ -133,36 +186,18 @@ fn read_string(src: &[u8], i: usize) -> Option<Str> {
     None
 }
 
-/// Index just past the `)` that closes the call whose `(` is at `open - 1`, skipping strings; `src.len()` if unbalanced.
-fn args_end(src: &[u8], open: usize) -> usize {
-    let mut depth = 1;
-    let mut j = open;
-    while j < src.len() {
-        let c = src[j];
-        if is_quote(c) {
-            if let Some(s) = read_string(src, j) {
-                j = s.end;
-                continue;
-            }
-        }
-        if matches!(c, b'(' | b'[' | b'{') {
-            depth += 1;
-        } else if matches!(c, b')' | b']' | b'}') {
-            depth -= 1;
-            if depth == 0 {
-                return j + 1;
-            }
-        }
-        j += 1;
-    }
-    src.len()
-}
-
 fn skip_ws(src: &[u8], mut i: usize) -> usize {
     while i < src.len() && src[i].is_ascii_whitespace() {
         i += 1;
     }
     i
+}
+
+/// `host[:port]` of an absolute `http(s)` URL, lower case.
+pub fn url_host(raw: &str) -> Option<String> {
+    static HOST: OnceLock<Regex> = OnceLock::new();
+    let c = re(&HOST, r"(?i)^https?://([^/?#]+)").captures(raw.trim())?;
+    Some(c[1].to_lowercase())
 }
 
 /// Path part of a URL: origin, query and hash dropped, slashes collapsed. `None` unless it is a path (starts with `/`).
@@ -221,11 +256,103 @@ fn defined_before(src: &str, at: usize) -> Option<String> {
     name
 }
 
-fn method_in(src: &str, from: usize, to: usize) -> Option<String> {
-    static METHOD: OnceLock<Regex> = OnceLock::new();
-    let to = floor_char_boundary(src, to.min(src.len()));
-    let from = floor_char_boundary(src, from.min(to));
-    re(&METHOD, r#"\bmethod\s*:\s*["'`]([A-Za-z]+)["'`]"#).captures(&src[from..to]).map(|c| c[1].to_uppercase())
+/// The index of the next `,` at depth 0 from `i`, or of the `)`/`}`/`]` that closes the enclosing bracket; strings
+/// skipped.
+fn next_comma(src: &[u8], mut i: usize) -> usize {
+    let mut depth = 0usize;
+    while i < src.len() {
+        let c = src[i];
+        if is_quote(c) {
+            if let Some(s) = read_string(src, i) {
+                i = s.end;
+                continue;
+            }
+        }
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' if depth == 0 => return i,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => return i,
+            _ => {}
+        }
+        i += 1;
+    }
+    src.len()
+}
+
+/// Whether `src[from..to]` is a name or a member chain (`opts`, `init.options`), maybe with `?.`.
+fn is_name(src: &[u8], from: usize, to: usize) -> bool {
+    static NAME: OnceLock<Regex> = OnceLock::new();
+    let text = std::str::from_utf8(&src[from..to]).unwrap_or("").trim();
+    re(&NAME, r"^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*$").is_match(text)
+}
+
+/// What the argument after the URL says about the method. `after` is just past the URL argument (at the `,` or the
+/// closing `)`).
+fn options_at(src: &[u8], after: usize) -> Options {
+    let mut i = skip_ws(src, after);
+    if src.get(i) != Some(&b',') {
+        return Options::Absent;
+    }
+    i = skip_ws(src, i + 1);
+    match src.get(i) {
+        None | Some(b')') => Options::Absent,
+        Some(b'{') => object_options(src, i + 1),
+        Some(_) => {
+            let end = next_comma(src, i);
+            if is_name(src, i, end) {
+                Options::Passed
+            } else {
+                Options::Unknown
+            }
+        }
+    }
+}
+
+/// [`options_at`] for an object literal whose `{` is just before `i`.
+fn object_options(src: &[u8], mut i: usize) -> Options {
+    static KEY: OnceLock<Regex> = OnceLock::new();
+    let key = re(&KEY, r#"^(?:method|"method"|'method')\s*(:)?"#);
+    let mut state = Options::Plain;
+    loop {
+        i = skip_ws(src, i);
+        if i >= src.len() || src[i] == b'}' {
+            return state;
+        }
+        let end = next_comma(src, i);
+        let prop = std::str::from_utf8(&src[i..end]).unwrap_or("");
+        if let Some(rest) = prop.strip_prefix("...") {
+            let named = is_name(rest.as_bytes(), 0, rest.len());
+            state = match state {
+                Options::Plain | Options::Passed if named => Options::Passed,
+                _ => Options::Unknown,
+            };
+        } else if let Some(k) = key.captures(prop) {
+            let after = k.get(0).expect("match").end();
+            let rest_starts_word = prop[after..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$');
+            if k.get(1).is_none() && rest_starts_word {
+                // `methodName: …`, another key that starts with "method"
+            } else if k.get(1).is_none() {
+                state = Options::Unknown; // `{ method }`, or a method definition `method() {}`
+            } else {
+                let v = skip_ws(src, i + after);
+                state = match read_string(src, v) {
+                    Some(s)
+                        if s.holes == 0
+                            && skip_ws(src, s.end) == end
+                            && s.value.chars().all(|c| c.is_ascii_alphabetic()) =>
+                    {
+                        Options::Literal(s.value.to_uppercase())
+                    }
+                    _ => Options::Unknown,
+                };
+            }
+        }
+        if end >= src.len() || src[end] != b',' {
+            return state;
+        }
+        i = end + 1;
+    }
 }
 
 struct Wrapper {
@@ -234,12 +361,18 @@ struct Wrapper {
     symbol: String,
 }
 
+/// The site of a URL written as `raw` (with a wrapper's prefix in front, if any): its path and host.
+fn located(raw: &str) -> Option<(String, Option<String>)> {
+    Some((url_path(raw)?, url_host(raw)))
+}
+
 /// Every fetch site in `files`:
 /// 1. direct calls (`fetch`, `$fetch`, `ofetch`, `useFetch`, `useLazyFetch`) whose first argument is a URL literal;
 /// 2. wrappers: a function whose `fetch` takes a non-literal URL (`fetch(path)`, ``fetch(`/api${path}`)``) is a
 ///    wrapper with that prefix; calls to it by name, anywhere, with a URL literal first argument are sites.
 ///
-/// The method comes from a `method: "POST"` in the call's arguments; else GET. Client libraries (axios, ky, got,
+/// The method comes from the options argument ([`Options`]): a literal `method`, GET when there are no options or they
+/// say nothing of the method, [`UNKNOWN_METHOD`] when they are not literal text. Client libraries (axios, ky, got,
 /// `ofetch.create`) and their instances are not read here: the extractor resolves those calls ([`RequestFact`],
 /// [`client_sites`]).
 /// Sorted by file, then position.
@@ -269,17 +402,15 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                 continue;
             }
             let open = whole.end();
-            let end = args_end(bytes, open);
             let a = skip_ws(bytes, open);
             let client = m[1].to_string();
-            let fixed: Option<String> = None;
             let from = enclosing(f, whole.start());
             if let Some(s) = read_string(bytes, a) {
                 // `${…}` right after a literal prefix that doesn't end in `/` (e.g. `/api${path}`): a wrapper, not a site.
                 if let Some(lead) = s.value.find("{}") {
                     if s.holes == 1 && !s.value[..lead].ends_with('/') && s.tail.is_empty() {
                         if let Some(name) = short_name(&from).or_else(|| defined_before(src, whole.start())) {
-                            let method = fixed.clone().or_else(|| method_in(src, s.end, end));
+                            let method = options_at(bytes, s.end).wrapper_method();
                             set_wrapper(
                                 name,
                                 Wrapper { prefix: s.value[..lead].to_string(), method, symbol: from },
@@ -289,11 +420,20 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                         continue;
                     }
                 }
-                if let Some(url) = url_path(&s.value) {
-                    let method = fixed.or_else(|| method_in(src, s.end, end)).unwrap_or_else(|| "GET".into());
+                if let Some((url, host)) = located(&s.value) {
+                    let method = options_at(bytes, s.end).call_method();
                     let via = (client != "fetch").then_some(client);
                     sites.push((
-                        FetchSite { file: f.path.into(), from, method, url, exact: s.holes == 0, via, wrapper: None },
+                        FetchSite {
+                            file: f.path.into(),
+                            from,
+                            method,
+                            url,
+                            host,
+                            exact: s.holes == 0,
+                            via,
+                            wrapper: None,
+                        },
                         whole.start(),
                     ));
                 }
@@ -301,7 +441,7 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                 let probe = &src[a..floor_char_boundary(src, (a + 80).min(src.len()))];
                 if re(&VAR_ARG, r"^[A-Za-z_$][\w$]*\s*[,)]").is_match(probe) {
                     if let Some(name) = short_name(&from).or_else(|| defined_before(src, whole.start())) {
-                        let method = fixed.or_else(|| method_in(src, a, end));
+                        let method = options_at(bytes, next_comma(bytes, a)).wrapper_method();
                         set_wrapper(name, Wrapper { prefix: String::new(), method, symbol: from }, &mut wrappers);
                     }
                 }
@@ -331,18 +471,14 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                 let Some(s) = read_string(bytes, a) else {
                     continue;
                 };
-                let Some(url) = url_path(&format!("{}{}", w.prefix, s.value)) else {
+                let Some((url, host)) = located(&format!("{}{}", w.prefix, s.value)) else {
                     continue;
                 };
                 let from = enclosing(f, whole.start());
                 if from == w.symbol && from.contains('#') {
                     continue; // a wrapper calling itself
                 }
-                let method = w
-                    .method
-                    .clone()
-                    .or_else(|| method_in(src, s.end, args_end(bytes, open)))
-                    .unwrap_or_else(|| "GET".into());
+                let method = w.method.clone().unwrap_or_else(|| options_at(bytes, s.end).call_method());
                 let exact = s.holes == 0 && w.prefix.is_empty();
                 sites.push((
                     FetchSite {
@@ -350,6 +486,7 @@ pub fn find_fetch_sites(files: &[SourceFile<'_>]) -> Vec<FetchSite> {
                         from,
                         method,
                         url,
+                        host,
                         exact,
                         via: Some(m[1].to_string()),
                         wrapper: Some(w.symbol.clone()),
@@ -378,6 +515,7 @@ pub fn client_sites(facts: &FileFacts, through: impl Fn(&str) -> Option<Through>
     let mut out = Vec::new();
     'requests: for r in &facts.requests {
         let mut url = r.url.clone();
+        let mut host = r.host.clone();
         let mut method: Option<String> = None;
         let mut via = r.via.clone();
         let mut seen = std::collections::HashSet::new();
@@ -402,12 +540,14 @@ pub fn client_sites(facts: &FileFacts, through: impl Fn(&str) -> Option<Through>
             };
             url = format!("{prefix}{url}");
         }
-        let Some(url) = url_path(&url) else { continue };
+        let Some(path) = url_path(&url) else { continue };
+        host = host.or_else(|| url_host(&url));
         out.push(FetchSite {
             file: facts.path.clone(),
             from: r.from.clone(),
             method: method.unwrap_or_else(|| r.method.clone()),
-            url,
+            url: path,
+            host,
             exact: r.exact,
             via: Some(r.via.clone()),
             wrapper: None,
@@ -445,9 +585,21 @@ fn seg_re(s: &str) -> Regex {
     Regex::new(&format!("^{body}$")).expect("valid regex")
 }
 
+/// The route a site calls ([`match_route`]), for a site on this repo: a site with a host other than loopback calls
+/// another system, never a route here with the same path (D37).
+pub fn site_route<'r>(site: &FetchSite, routes: &'r [RouteFact]) -> Option<(&'r RouteFact, MatchConfidence)> {
+    if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
+        return None;
+    }
+    match_route(&site.method, &site.url, site.exact, routes)
+}
+
 /// The route a site calls: same number of path segments, each equal or matched through a `{}` on either side, and
 /// the same method (a route with method ANY matches any). Among matches the one with the fewest wildcards wins
 /// (then id).
+///
+/// With [`UNKNOWN_METHOD`] the path decides, and only when every route it matches, of any method, has the same
+/// handler: the arrow to that handler holds whatever the method is. The match is never syntactic.
 pub fn match_route<'r>(
     method: &str,
     url: &str,
@@ -456,9 +608,11 @@ pub fn match_route<'r>(
 ) -> Option<(&'r RouteFact, MatchConfidence)> {
     let segs = |p: &str| p.split('/').filter(|s| !s.is_empty()).map(str::to_string).collect::<Vec<_>>();
     let want = segs(url);
+    let unknown = method == UNKNOWN_METHOD;
     let mut best: Option<(&RouteFact, usize, bool)> = None;
+    let mut handlers: Vec<(Option<&str>, &str)> = Vec::new();
     for r in routes {
-        if r.method != method && r.method != "ANY" {
+        if !unknown && r.method != method && r.method != "ANY" {
             continue;
         }
         let have = segs(&r.path);
@@ -485,12 +639,19 @@ pub fn match_route<'r>(
         if !ok {
             continue;
         }
+        let h = (r.handler.as_deref(), r.file.as_str());
+        if !handlers.contains(&h) {
+            handlers.push(h);
+        }
         if best.is_none_or(|(b, bw, _)| wild < bw || (wild == bw && r.id < b.id)) {
             best = Some((r, wild, site_wild));
         }
     }
     let (route, _, site_wild) = best?;
-    let sure = exact && !site_wild && route.method != "ANY";
+    if unknown && (handlers.len() > 1 || route.handler.is_none()) {
+        return None;
+    }
+    let sure = exact && !site_wild && route.method != "ANY" && !unknown;
     Some((route, if sure { MatchConfidence::Syntactic } else { MatchConfidence::Inferred }))
 }
 
@@ -526,6 +687,7 @@ mod tests {
                 from: "a.tsx#H".into(),
                 method: "POST".into(),
                 url: "/api/p/{}/convert".into(),
+                host: None,
                 exact: false,
                 via: None,
                 wrapper: None
@@ -567,6 +729,7 @@ mod tests {
             from: "ui.ts#load".into(),
             method: "GET".into(),
             url: url.into(),
+            host: None,
             exact: true,
             via: via.into(),
         };
@@ -602,6 +765,88 @@ mod tests {
         let got: Vec<String> =
             client_sites(&f, through).into_iter().map(|s| format!("{} {}", s.method, s.url)).collect();
         assert_eq!(got, ["GET /api/orders", "GET /a", "POST /api/v1/stock"]);
+    }
+
+    fn route_by(m: &str, p: &str, handler: &str) -> RouteFact {
+        RouteFact {
+            id: format!("route:{m} {p}"),
+            method: m.into(),
+            path: p.into(),
+            file: "r.java".into(),
+            handler: Some(handler.into()),
+        }
+    }
+
+    fn methods_of(src: &str) -> Vec<(String, String)> {
+        find_fetch_sites(&[SourceFile { path: "c.js", source: src, symbols: &[] }])
+            .into_iter()
+            .map(|s| (s.method, s.url))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_host_and_never_matches_another_host_to_a_local_route() {
+        let src = "fetch('https://api.stripe.com/v1/charges');\nfetch('http://localhost:8080/v1/charges');\nfetch('/v1/charges');\n";
+        let sites = find_fetch_sites(&[SourceFile { path: "p.js", source: src, symbols: &[] }]);
+        let hosts: Vec<Option<&str>> = sites.iter().map(|s| s.host.as_deref()).collect();
+        assert_eq!(hosts, [Some("api.stripe.com"), Some("localhost:8080"), None]);
+        assert!(sites.iter().all(|s| s.url == "/v1/charges"));
+        let routes = [route_by("GET", "/v1/charges", "r.java#Charges.list")];
+        let matched: Vec<bool> = sites.iter().map(|s| site_route(s, &routes).is_some()).collect();
+        // A request to another host is not a request to this repo's route with the same path; loopback is local.
+        assert_eq!(matched, [false, true, true]);
+        assert_eq!(url_host("HTTPS://Api.Example.com:443/x?q=1").as_deref(), Some("api.example.com:443"));
+        assert_eq!(url_host("/x"), None);
+    }
+
+    #[test]
+    fn a_method_not_written_as_literal_text_is_unknown() {
+        let src = "fetch('/a');\nfetch('/b', { headers: h });\nfetch('/c', opts);\nfetch('/d', { ...base, signal });\nfetch('/e', { ...base, method: 'put' });\nfetch('/f', { method: 'POST', ...base });\nfetch('/g', { method });\nfetch('/h', jsonRequest('POST', body));\nfetch('/i', { method: m });\n";
+        let got = methods_of(src);
+        let want = [
+            ("GET", "/a"),
+            ("GET", "/b"),
+            ("?", "/c"),
+            ("?", "/d"),
+            ("PUT", "/e"),
+            ("?", "/f"),
+            ("?", "/g"),
+            ("?", "/h"),
+            ("?", "/i"),
+        ];
+        assert_eq!(got, want.map(|(m, u)| (m.to_string(), u.to_string())));
+    }
+
+    #[test]
+    fn a_wrapper_passes_the_call_options_on_or_fixes_the_method() {
+        // `request` hands its options to fetch; `post` builds them itself; `get` sends none.
+        let src = "export async function request(url, options = {}) {\n  const { signal, ...rest } = options;\n  return fetch(url, { ...rest, signal });\n}\nfunction post(path, body) { return fetch(path, build('POST', body)); }\nfunction get(path) { return fetch(`/api${path}`); }\nrequest('/owners', { signal });\nrequest('/owners/1', { ...jsonRequest('PUT', payload), signal });\nrequest('/owners', jsonRequest('POST', payload));\nrequest('/vets');\npost('/visits', v);\nget('/pets', { method: 'DELETE' });\n";
+        let got = methods_of(src);
+        let want = [
+            ("GET", "/owners"),
+            ("?", "/owners/1"),
+            ("?", "/owners"),
+            ("GET", "/vets"),
+            ("?", "/visits"),
+            ("GET", "/api/pets"),
+        ];
+        assert_eq!(got, want.map(|(m, u)| (m.to_string(), u.to_string())));
+    }
+
+    #[test]
+    fn an_unknown_method_matches_only_when_every_route_on_the_path_has_one_handler() {
+        let routes = [
+            route_by("GET", "/owners/{}", "r.java#Owners.find"),
+            route_by("PUT", "/owners/{}", "r.java#Owners.update"),
+            route_by("GET", "/vets", "r.java#Vets.list"),
+            route_by("HEAD", "/vets", "r.java#Vets.list"),
+        ];
+        // GET and PUT /owners/{} have different handlers: a PUT read as GET would confirm the wrong arrow.
+        assert!(match_route(UNKNOWN_METHOD, "/owners/{}", false, &routes).is_none());
+        let (r, c) = match_route(UNKNOWN_METHOD, "/vets", true, &routes).unwrap();
+        assert_eq!(r.handler.as_deref(), Some("r.java#Vets.list"));
+        assert_eq!(c, MatchConfidence::Inferred);
+        assert!(match_route(UNKNOWN_METHOD, "/nope", true, &routes).is_none());
     }
 
     #[test]
