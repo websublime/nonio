@@ -361,6 +361,22 @@ fn through_gateway(side: &Side<'_>, site: &FetchSite) -> Option<Option<RouteFact
     Some(match_route(&site.method, &down, false, &theirs).map(|(r, _)| r.clone()))
 }
 
+/// The route a site with a literal host that isn't loopback reaches (D37): the host (port dropped) names exactly
+/// one application of the repo by its `spring.application.name`, as a service-discovery client or a Kubernetes
+/// service would, and the path (behind that application's base path) matches one of its routes. `None` when the
+/// site has no such host. `Some(None)` when it has one but no single application or route answers to it.
+fn by_host(side: &Side<'_>, site: &FetchSite) -> Option<Option<RouteFact>> {
+    let host = site.host.as_deref().filter(|h| !is_loopback(h))?;
+    let name = host.split(':').next().unwrap_or(host);
+    let apps = side.facts.apps();
+    let mut named = apps.iter().filter(|a| a.config.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    let (Some(target), None) = (named.next(), named.next()) else { return Some(None) };
+    let url = format!("{}{}", target.config.base_path.as_deref().unwrap_or("").trim_end_matches('/'), site.url);
+    let all = side.facts.all_routes();
+    let theirs: Vec<RouteFact> = all.iter().filter(|r| in_folder(&r.file, &target.folder)).cloned().collect();
+    Some(match_route(&site.method, &url, site.exact, &theirs).map(|(r, _)| r.clone()))
+}
+
 /// Extensions of the files an extractor may find routes in.
 const ROUTE_FILES: [&str; 14] =
     [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".java", ".kt", ".kts", ".py", ".go"];
@@ -986,6 +1002,8 @@ fn requests_route(
             unique_route(site, &side.facts.all_routes()).filter(|r| routes.contains(r)).cloned()
         } else if let Some(through) = through_gateway(side, site) {
             through.filter(|r| routes.contains(r))
+        } else if let Some(named) = by_host(side, site) {
+            named.filter(|r| routes.contains(r))
         } else {
             site_route(site, routes).map(|(r, _)| r.clone())
         };

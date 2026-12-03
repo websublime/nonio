@@ -423,6 +423,58 @@
           "text": "fetch('/edge/ghost/api/invoices')"
         }
       ]
+    },
+    {
+      "id": "wc-inv",
+      "area": "api",
+      "name": "Invoices from the billing app by name",
+      "symbol": "gw/src/main/java/com/shop/gw/BillingClient.java#BillingClient.invoices",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 14,
+          "text": "web.get().uri(\"http://billing/api/invoices\")"
+        }
+      ]
+    },
+    {
+      "id": "wc-pay",
+      "area": "api",
+      "name": "Pay through the billing app by name",
+      "symbol": "gw/src/main/java/com/shop/gw/BillingClient.java#BillingClient.pay",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 18,
+          "text": "web.post().uri(\"http://billing:8080/api/invoices/{id}/pay\", id)"
+        }
+      ]
+    },
+    {
+      "id": "wc-ghost",
+      "area": "api",
+      "name": "Invoices of an app the repo does not have",
+      "symbol": "gw/src/main/java/com/shop/gw/BillingClient.java#BillingClient.ghost",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 22,
+          "text": "web.get().uri(\"http://ghost/api/invoices\")"
+        }
+      ]
+    },
+    {
+      "id": "wc-later",
+      "area": "api",
+      "name": "Invoices from a host a setter can change",
+      "symbol": "gw/src/main/java/com/shop/gw/BillingClient.java#BillingClient.later",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 26,
+          "text": "web.get().uri(billing + \"api/invoices\")"
+        }
+      ]
     }
   ],
   "edges": [
@@ -801,6 +853,76 @@
           "file": "gw/src/main/resources/static/app.js",
           "line": 10,
           "text": "fetch('/edge/ghost/api/invoices')"
+        }
+      ]
+    },
+    {
+      "id": "wc-list",
+      "from": "wc-inv",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 14,
+          "text": "web.get().uri(\"http://billing/api/invoices\")"
+        }
+      ]
+    },
+    {
+      "id": "wc-pay",
+      "from": "wc-pay",
+      "to": "ipay",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 18,
+          "text": "web.post().uri(\"http://billing:8080/api/invoices/{id}/pay\", id)"
+        }
+      ]
+    },
+    {
+      "id": "wc-wrong-handler",
+      "from": "wc-pay",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 18,
+          "text": "web.post().uri(\"http://billing:8080/api/invoices/{id}/pay\", id)"
+        }
+      ]
+    },
+    {
+      "id": "wc-no-app",
+      "from": "wc-ghost",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 22,
+          "text": "web.get().uri(\"http://ghost/api/invoices\")"
+        }
+      ]
+    },
+    {
+      "id": "wc-settable",
+      "from": "wc-later",
+      "to": "ilist",
+      "kind": "request",
+      "label": "calls",
+      "evidence": [
+        {
+          "file": "gw/src/main/java/com/shop/gw/BillingClient.java",
+          "line": 26,
+          "text": "web.get().uri(billing + \"api/invoices\")"
         }
       ]
     }
