@@ -1,0 +1,20 @@
+C4Container
+    title Which screens call which API handlers?
+    System_Ext(shopper, "Shopper", "Someone who buys from the shop. (text)")
+    System_Boundary(system_apps, "Applications") {
+        Container(k_web, "Web app", "Vue", "text")
+        Container(k_api, "API", "Spring Boot", "Takes orders and invoices, and keeps them in the 'orders' table. (text)")
+        Container(k_next, "Stock", "Next.js", "text")
+        Container(k_stock, "Stock service", "", "text")
+        Container(k_nuxt, "Cart", "Nuxt", "text")
+    }
+    System_Boundary(system_data, "Data") {
+        ContainerDb(k_db, "Database", "Postgres", "text")
+        ContainerDb(k_cache, "Cache", "Redis", "text")
+    }
+    Rel(k_web, k_api, "JSON/HTTP", "fact")
+    Rel(k_next, k_api, "JSON/HTTP", "fact")
+    Rel(k_stock, k_db, "SQL", "fact")
+    Rel(k_next, k_db, "SQL", "fact")
+    Rel(k_api, k_db, "SQL", "fact")
+    Rel(shopper, k_web, "browses orders", "text")

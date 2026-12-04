@@ -6,6 +6,7 @@ pub mod base;
 pub mod check;
 pub mod code;
 pub mod edit;
+pub mod export;
 pub mod format;
 pub mod repo;
 pub mod screens;

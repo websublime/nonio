@@ -13,11 +13,12 @@ name = "nonio"
 path = "src/main.rs"
 
 [dependencies]
+nonio-core = { path = "../nonio-core" }
 nonio-server = { path = "../nonio-server" }
+serde_json.workspace = true
 rmcp = { version = "3.12", features = ["server", "transport-io"] }
 rust-embed = "8.14"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "io-std"] }
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile.workspace = true
