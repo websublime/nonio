@@ -72,3 +72,15 @@ fn an_arrow_to_a_database_needs_a_url_naming_it_and_table_access() {
     assert_eq!(r.edges["stock-cache"].status, Status::Unconfirmed);
     assert_eq!(r.edges["db-api"].status, Status::Unconfirmed);
 }
+
+#[test]
+fn an_arrow_from_a_container_to_a_box_that_is_not_one_says_so() {
+    let r = report();
+    // nuxt.config.ts is no manifest: the box is not a container.
+    assert_eq!(r.edges["web-config"].status, Status::Unconfirmed);
+    assert!(
+        r.edges["web-config"].reasons[0].starts_with("k-web is a container but k-config isn't"),
+        "{:?}",
+        r.edges["web-config"].reasons
+    );
+}

@@ -126,6 +126,19 @@
           "text": "fetch('/api/orders')"
         }
       ]
+    },
+    {
+      "id": "k-config",
+      "area": "apps",
+      "kind": "step",
+      "name": "Cart settings",
+      "evidence": [
+        {
+          "file": "nuxt/nuxt.config.ts",
+          "line": 1,
+          "text": "export default defineNuxtConfig"
+        }
+      ]
     }
   ],
   "edges": [
@@ -294,6 +307,20 @@
           "file": "web/src/components/OrderList.vue",
           "line": 7,
           "text": "fetch('/api/orders')"
+        }
+      ]
+    },
+    {
+      "id": "web-config",
+      "from": "k-web",
+      "to": "k-config",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
         }
       ]
     }
