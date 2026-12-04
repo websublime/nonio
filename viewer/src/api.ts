@@ -1,4 +1,5 @@
 // Talking to the local nonio server. The token comes from the link nonio printed (`?t=…`) and goes on every call.
+import { exportFile, type ExportFormat } from './c4';
 import type { Answer, CheckReport, CodeMap, CodeView, MapMeta, PageAgent, Selection, ServerEvent } from './types';
 
 function readToken(): string {
@@ -35,6 +36,22 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: string[] };
   if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, data.problems ?? []);
   return data as T;
+}
+
+/** A container map as a C4 model, checked now (D36): the text and the file name to save it as. */
+export async function exportMap(id: string, format: ExportFormat): Promise<{ text: string; file: string }> {
+  const res = await fetch(`/api/maps/${encodeURIComponent(id)}/export?format=${format}`, { headers: { 'x-nonio-token': token } });
+  const text = await res.text();
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      message = (JSON.parse(text) as { error?: string }).error ?? message;
+    } catch {
+      // Not JSON: keep the status.
+    }
+    throw new ApiError(message);
+  }
+  return { text, file: exportFile(id, format) };
 }
 
 export type JobInfo = { kind: 'make' | 'ask'; question: string; progress: string[] };

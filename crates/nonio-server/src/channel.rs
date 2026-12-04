@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Bridge, BridgeOptions, BridgeRequest};
 use crate::explainer::{Answer, OfferStatus};
+use crate::export::export_saved;
 use crate::host::{host_of, HostProfile, HOST_ENV};
 use crate::prompts::{Scope, INVENTORY_MAX_NODES};
 use crate::reply::chat_reply;
@@ -47,7 +48,8 @@ use crate::request::{parts_of, request_text};
 use crate::screens::{capture, list_screens, CaptureTarget, ScreenScan, Shooter};
 use crate::server::{start_server, AutoStop, JobKind, JobStatus, NonioServer, ServerEvent, ServerOptions};
 use crate::store::Store;
-use crate::tools::{ASK, CAPTURE, FAIL, LISTEN, MAP, MORE, NEXT, OPEN, SCREENS, SUBMIT};
+use crate::tools::{ASK, CAPTURE, EXPORT, FAIL, LISTEN, MAP, MORE, NEXT, OPEN, SCREENS, SUBMIT};
+use nonio_core::export::ExportFormat;
 
 /// The port a page server asks for first. A steady port means a browser asks to allow it only once.
 pub const PORT: u16 = 4317;
@@ -291,6 +293,21 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
             },
         }),
     });
+    defs.push(ToolDef {
+        name: EXPORT,
+        title: "Export a container map",
+        read_only: true,
+        description: "Check a saved container map (made with level \"containers\") against the code and return it as a C4 model: Structurizr DSL, or Mermaid C4 with format \"mermaid-c4\". Only what the check confirms is in it, each part tagged nonio:fact or nonio:text by what proves it. Give the text to the person as it is.".into(),
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "map_id": { "type": "string", "description": "The saved container map's id." },
+                "format": { "type": "string", "enum": ["structurizr", "mermaid-c4"], "description": "Structurizr DSL (the default) or Mermaid C4." },
+                "repo": repo,
+            },
+            "required": ["map_id"],
+        }),
+    });
     defs.into_iter()
         .map(|d| {
             let schema = match d.schema {
@@ -499,15 +516,27 @@ impl Channel {
 
     /// After handing something in: the next request, or what finished, or (after a while) that nothing is needed yet.
     async fn what_next(&self, ctx: &RequestContext<RoleServer>) -> CallToolResult {
+        let waiter = self.wait_for_finish();
+        self.what_next_for(ctx, waiter).await
+    }
+
+    /// Starts listening for what finishes. Done before handing in an output, so a job that finishes at once isn't
+    /// missed.
+    fn wait_for_finish(&self) -> (u64, mpsc::UnboundedReceiver<String>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut s = self.inner.lock();
+        s.next_waiter += 1;
+        let id = s.next_waiter;
+        s.finished.push((id, tx));
+        (id, rx)
+    }
+
+    async fn what_next_for(
+        &self,
+        ctx: &RequestContext<RoleServer>,
+        (id, mut rx): (u64, mpsc::UnboundedReceiver<String>),
+    ) -> CallToolResult {
         let stop = keep_alive(ctx, self.inner.o.heartbeat);
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let id = {
-            let mut s = self.inner.lock();
-            s.next_waiter += 1;
-            let id = s.next_waiter;
-            s.finished.push((id, tx));
-            id
-        };
         let cancel = ctx.ct.child_token();
         let out = tokio::select! {
             r = self.inner.bridge.wait_for_next(&cancel) => r.map(|r| text(self.deliver(&r, ""))),
@@ -710,15 +739,19 @@ impl Channel {
             SUBMIT => {
                 let id = s("request_id").unwrap_or("").to_string();
                 let output = args.get("output").cloned().unwrap_or(Value::Null);
+                let waiter = self.wait_for_finish();
                 match self.inner.bridge.submit(&id, output) {
                     Ok(()) => {
                         self.inner.lock().parts.remove(&id);
-                        Ok(self.what_next(ctx).await)
+                        Ok(self.what_next_for(ctx, waiter).await)
                     }
-                    Err(problems) => Ok(error(format!(
-                        "That output for {id} can't be used yet. Fix these and call {SUBMIT} again:\n{}",
-                        problems.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
-                    ))),
+                    Err(problems) => {
+                        self.inner.lock().finished.retain(|(w, _)| *w != waiter.0);
+                        Ok(error(format!(
+                            "That output for {id} can't be used yet. Fix these and call {SUBMIT} again:\n{}",
+                            problems.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
+                        )))
+                    }
                 }
             }
             FAIL => {
@@ -813,6 +846,19 @@ impl Channel {
                     lines.push(kept_aside_note(dir));
                 }
                 Ok(text(lines.join("\n")))
+            }
+            EXPORT => {
+                let root = self.root_of(s("repo"))?;
+                let Some(map_id) = s("map_id").filter(|m| !m.is_empty()) else {
+                    return Ok(error("Pass the saved map's id (map_id); nonio_open lists them."));
+                };
+                let Some(format) = ExportFormat::parse(s("format").unwrap_or("structurizr")) else {
+                    return Ok(error("The format is structurizr or mermaid-c4."));
+                };
+                Ok(match export_saved(&root, map_id, format) {
+                    Ok(t) => text(t),
+                    Err(e) => error(e),
+                })
             }
             other => Ok(error(format!("Unknown tool: {other}"))),
         }

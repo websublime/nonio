@@ -205,7 +205,8 @@ async fn the_channel_in_claude_code() {
             "nonio_listen",
             "nonio_screens",
             "nonio_capture",
-            "nonio_open"
+            "nonio_open",
+            "nonio_export"
         ]
     );
 
@@ -408,7 +409,8 @@ async fn the_channel_in_codex() {
             "nonio_more",
             "nonio_screens",
             "nonio_capture",
-            "nonio_open"
+            "nonio_open",
+            "nonio_export"
         ]
     );
     for t in &tools {
@@ -420,7 +422,7 @@ async fn the_channel_in_codex() {
         .filter(|t| t.annotations.as_ref().unwrap().read_only_hint == Some(true))
         .map(|t| t.name.to_string())
         .collect();
-    assert_eq!(read_only, ["nonio_next", "nonio_more", "nonio_screens"]);
+    assert_eq!(read_only, ["nonio_next", "nonio_more", "nonio_screens", "nonio_export"]);
     // Every call returns well inside Codex's tool timeout.
     assert!(CODEX.max_wait <= Duration::from_secs(45));
 
@@ -613,5 +615,37 @@ async fn makes_a_container_map_only_when_the_call_asks_for_that_level() {
     assert!(c4.contains("This map is a container diagram"), "{c4}");
     assert!(c4.contains(r#"Set `"view": "containers"`"#));
     assert!(!c4.contains("Aim for 6–8 boxes"));
+    s.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exports_a_saved_container_map_as_a_c4_model() {
+    let dir = copy_shop();
+    let map: nonio_core::format::CodeMap =
+        serde_json::from_str(&std::fs::read_to_string(core_fixtures().join("shop.containers.map.json")).unwrap())
+            .unwrap();
+    let meta = nonio_server::store::MapMeta {
+        id: "shop-containers".into(),
+        question: map.question.clone(),
+        created_at: "2026-12-04T00:00:00Z".into(),
+        updated_at: "2026-12-04T00:00:00Z".into(),
+        commit: None,
+        maker_session: None,
+        explainer_session: None,
+        cost: 0.0,
+        parent: None,
+    };
+    let stored = nonio_server::store::StoredMap { meta, map, answers: vec![], fixes: Default::default() };
+    nonio_server::store::Store::new(dir.path()).save(&stored).unwrap();
+    let s = Session::start(options(dir.path()), "some-other-agent").await;
+    let r = s.call("nonio_export", json!({ "map_id": "shop-containers", "format": "mermaid-c4" })).await;
+    assert!(!r.is_error, "{}", r.text);
+    assert_eq!(r.text, std::fs::read_to_string(core_fixtures().join("export/shop.mmd")).unwrap());
+    let r = s.call("nonio_export", json!({ "map_id": "shop-containers" })).await;
+    assert!(r.text.starts_with("workspace "), "{}", r.text);
+    let r = s.call("nonio_export", json!({})).await;
+    assert!(r.is_error && r.text.contains("nonio_open lists them"), "{}", r.text);
+    let r = s.call("nonio_export", json!({ "map_id": "nope" })).await;
+    assert!(r.is_error && r.text.contains("No saved map nope."), "{}", r.text);
     s.close().await;
 }

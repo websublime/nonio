@@ -10,5 +10,6 @@ pub const CAPTURE: &str = "nonio_capture";
 pub const ASK: &str = "nonio_ask";
 pub const MORE: &str = "nonio_more";
 pub const LISTEN: &str = "nonio_listen";
+pub const EXPORT: &str = "nonio_export";
 
-pub const ALL: [&str; 10] = [MAP, SUBMIT, FAIL, NEXT, OPEN, SCREENS, CAPTURE, ASK, MORE, LISTEN];
+pub const ALL: [&str; 11] = [MAP, SUBMIT, FAIL, NEXT, OPEN, SCREENS, CAPTURE, ASK, MORE, LISTEN, EXPORT];
