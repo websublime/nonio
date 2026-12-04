@@ -12,7 +12,7 @@ against the code before the map is shown. nonio needs no API key: it uses the mo
 | [Hosts](hosts.md) | Cursor, Claude Code, Codex, Copilot CLI and VS Code: how each installs nonio and what differs between them |
 | [Maps](maps.md) | What a map can show: flows, journeys, timelines, containers, every one of something, proposals, changes, gaps |
 | [The viewer](viewer.md) | The map page in the browser: walkthrough, selecting, asking, fixes, the code behind a box |
-| [Containers and C4](containers-and-c4.md) | Container maps and `nonio export` to Structurizr DSL or Mermaid C4 |
+| [Containers and C4](containers-and-c4.md) | Container maps, drawn in C4 notation and exported to Structurizr DSL or Mermaid C4 |
 | [The `.nonio/` folder](nonio-folder.md) | What nonio writes in your repo, what it never reads, and sharing maps |
 
 ## Reference

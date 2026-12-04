@@ -40,7 +40,11 @@ A key explains whatever the map uses. On a map with a proposal, it switches betw
 change (or with each option), and both at once; on a map of a change, between versions.
 
 **Journeys** are drawn left to right with the main path on one line and branches off it, and each screen box can
-carry a small wireframe of its page. **Timelines** have one lane per party, time running left to right. Labels slide
+carry a small wireframe of its page. **Timelines** have one lane per party, time running left to right. **Container maps** are drawn in C4 notation:
+each box says what it is under its name (`[Container: Spring Boot]`, `[Database: Postgres]`, `[Person]`), a database
+is a cylinder, each area is a dashed boundary, and an arrow proven only by its lines is dotted; a key in the corner
+explains it. Their **Export C4** button downloads the checked model as Structurizr DSL (`.dsl`) or Mermaid C4
+(`.mmd`) ([Containers and C4](containers-and-c4.md)). Labels slide
 along their arrows to stay clear of boxes; one that can't fit becomes a small `⋯` pill that shows its words when
 pointed at.
 
