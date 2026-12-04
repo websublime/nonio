@@ -19,7 +19,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::base::{commit_info, line_diff, BaseReader};
-use crate::format::{CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, ProposalKind};
+use crate::format::{CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, NodeKind, ProposalKind};
 use crate::repo::{is_secret_path, list_repo_files, Reader, RepoReader, DEFAULT_IGNORE};
 use crate::screens::{check_page, check_screen, PageCheck, ScreenCheck};
 
@@ -877,6 +877,22 @@ fn check_edge_now(e: &MapEdge, by_id: &HashMap<&str, &MapNode>, side: &Side<'_>,
         return result(evidence, reasons, Proof::Fact);
     }
 
+    // From a container to an outside system (D36): a request to its literal host, or the import of its SDK, in the
+    // container's code at the line the outside box cites.
+    if matches!(e.kind, EdgeKind::Request | EdgeKind::Imports) && to.kind == NodeKind::External {
+        if let Some(a) = container_of(from, side, window) {
+            let boxes = side
+                .facts
+                .boxes
+                .get_or_init(|| by_id.values().filter_map(|n| container_of(n, side, window)).collect())
+                .clone();
+            if let Err(why) = to_outside(side, &a, to, e.kind, &boxes, window) {
+                reasons.push(why);
+            }
+            return result(evidence, reasons, Proof::Fact);
+        }
+    }
+
     if e.kind == EdgeKind::Request {
         let boxes = side
             .facts
@@ -1163,6 +1179,108 @@ fn container_request(side: &Side<'_>, a: &Container, b: &Container, boxes: &[Con
     } else {
         format!("no request from the code in {} matches a route in {}", name(from), name(to))
     })
+}
+
+/// Node's own modules: importing one is no outside system.
+const NODE_BUILTINS: [&str; 16] = [
+    "assert",
+    "buffer",
+    "child_process",
+    "crypto",
+    "events",
+    "fs",
+    "http",
+    "https",
+    "net",
+    "os",
+    "path",
+    "stream",
+    "timers",
+    "url",
+    "util",
+    "zlib",
+];
+
+/// The names the repo's own applications answer to: each Spring application's name and each compose service.
+fn own_names(side: &Side<'_>) -> HashSet<String> {
+    let mut out: HashSet<String> =
+        side.facts.apps().iter().filter_map(|a| a.config.name.as_deref().map(str::to_ascii_lowercase)).collect();
+    for p in side.repo.list().iter().filter(|p| p.ends_with(".yml") || p.ends_with(".yaml")) {
+        if let Some(f) = side.facts.get(p) {
+            out.extend(f.services.iter().map(|s| s.name.to_ascii_lowercase()));
+        }
+    }
+    out
+}
+
+/// A host outside the repo: a domain name (it has a dot), not loopback, and not the name of one of the repo's own
+/// applications or compose services.
+fn outside_host(host: &str, own: &HashSet<String>) -> bool {
+    let name = host.split(':').next().unwrap_or(host).to_ascii_lowercase();
+    !is_loopback(host) && name.contains('.') && !own.contains(&name) && name.parse::<std::net::IpAddr>().is_err()
+}
+
+/// An arrow from container `a` to the outside box `to` (D36). `request`: a fetch site in the file `to` cites, in
+/// `a`'s code, has a literal host outside the repo ([`outside_host`]) and the cited line names it. `imports`: that
+/// file imports a package (not one of Node's own modules) and the cited line is the import naming it.
+fn to_outside(
+    side: &Side<'_>,
+    a: &Container,
+    to: &MapNode,
+    kind: EdgeKind,
+    boxes: &[Container],
+    window: usize,
+) -> Result<(), String> {
+    let Some(folder) = a.folder.as_deref() else {
+        return Err("a service that only runs an image makes no requests the code shows".into());
+    };
+    let name = if folder.is_empty() { "the repo root" } else { folder };
+    let Some(cited) = to.evidence.first() else {
+        return Err(format!("{} cites no line of the code that talks to it", to.id));
+    };
+    if !held_files(side, folder, boxes).iter().any(|f| f == &cited.file) {
+        return Err(format!("{} cites {}, which isn't in the code of {name}", to.id, cited.file));
+    }
+    let at = check_evidence(side.repo, cited, window).found_at.unwrap_or(cited.line);
+    let line = side
+        .repo
+        .text(&cited.file)
+        .and_then(|t| t.split('\n').nth(at.saturating_sub(1)).map(str::to_string))
+        .unwrap_or_default();
+    let line_lower = line.to_ascii_lowercase();
+    if kind == EdgeKind::Request {
+        let own = own_names(side);
+        let named = file_sites(side, &cited.file).iter().any(|s| {
+            s.host
+                .as_deref()
+                .is_some_and(|h| outside_host(h, &own) && line_lower.contains(h.split(':').next().unwrap_or(h)))
+        });
+        return if named {
+            Ok(())
+        } else {
+            Err(format!(
+                "no request in {} at line {at} goes to a host outside the repo (a domain name, not one of the repo's own applications or services)",
+                cited.file
+            ))
+        };
+    }
+    let imports = side.facts.get(&cited.file).map(|f| f.imports.clone()).unwrap_or_default();
+    let trimmed = line.trim_start();
+    let is_import = trimmed.starts_with("import ") || line.contains("require(") || trimmed.starts_with("from ");
+    let named = imports.iter().filter_map(|i| i.to.strip_prefix("vendor:")).any(|pkg| {
+        let bare = pkg.strip_prefix("node:").unwrap_or(pkg);
+        let quoted = ['"', '\'', '`']
+            .iter()
+            .any(|q| line.contains(&format!("{q}{pkg}{q}")) || line.contains(&format!("{q}{pkg}/")));
+        let java = trimmed.starts_with("import ")
+            && (line.contains(&format!(" {pkg};")) || line.contains(&format!(" {pkg}.")));
+        !pkg.starts_with("node:") && !NODE_BUILTINS.contains(&bare) && is_import && (quoted || java)
+    });
+    if named {
+        Ok(())
+    } else {
+        Err(format!("line {at} of {} doesn't import a package (Node's own modules don't count)", cited.file))
+    }
 }
 
 fn to_service(side: &Side<'_>, a: &Container, b: &Container, from: &str, files: &[String]) -> Result<(), String> {
