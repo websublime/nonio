@@ -1,0 +1,15 @@
+services:
+  web:
+    build: ./web
+  api:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shop
+  stock:
+    build: ./next
+    environment:
+      - DATABASE_URL=postgres://shop@db:5432/stock
+  cache:
+    image: redis:7
+  db:
+    image: postgres:16

@@ -87,8 +87,51 @@ pub fn service_links(services: &[ComposeService], apps: &[(String, SpringConfig)
     out
 }
 
+/// The service of a compose file whose block holds `line` (1-based): the key, under top-level `services:`, of the
+/// nearest line above (or at) it with the indent of the first service. `None` outside `services:`.
+pub fn compose_service_at(text: &str, line: usize) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let blank = |l: &str| l.trim().is_empty() || l.trim_start().starts_with('#');
+    let start = lines.iter().position(|l| l.trim_end() == "services:")?;
+    let first = lines.iter().skip(start + 1).find(|l| !blank(l))?;
+    let depth = indent(first);
+    let end = lines
+        .iter()
+        .enumerate()
+        .skip(start + 1)
+        .find(|(_, l)| !blank(l) && indent(l) == 0)
+        .map_or(lines.len(), |(i, _)| i);
+    if depth == 0 || line <= start + 1 || line > end {
+        return None;
+    }
+    for l in lines[start + 1..line].iter().rev() {
+        if blank(l) {
+            continue;
+        }
+        match indent(l) {
+            d if d == depth => {
+                let key = l.trim().strip_suffix(':').or_else(|| l.trim().split_once(':').map(|(k, _)| k))?;
+                return Some(key.trim().trim_matches(['"', '\'']).to_string());
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn finds_the_service_a_line_is_in() {
+        let text = "version: '3'\nservices:\n  api:\n    build: ./backend\n    environment:\n      - X=1\n\n  \"db\":\n    image: postgres:16\nvolumes:\n  data:\n";
+        assert_eq!(compose_service_at(text, 3).as_deref(), Some("api"));
+        assert_eq!(compose_service_at(text, 6).as_deref(), Some("api"));
+        assert_eq!(compose_service_at(text, 9).as_deref(), Some("db"));
+        assert_eq!(compose_service_at(text, 2), None);
+        assert_eq!(compose_service_at(text, 11), None);
+    }
+
     use super::*;
 
     fn svc(name: &str, build: Option<&str>, env: &[(&str, Option<&str>)]) -> ComposeService {

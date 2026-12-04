@@ -15,7 +15,7 @@ pub use fetches::{
     url_path, wrapper_called, FetchSite, MatchConfidence, Options, SourceFile, Through, UNKNOWN_METHOD,
 };
 pub use glob::matches_any;
-pub use links::{service_links, url_service_host, ServiceLink};
+pub use links::{compose_service_at, service_links, url_service_host, ServiceLink};
 pub use settle::{settle_calls, symbol_names};
 
 /// Collapse whitespace runs, so formatting-only differences compare equal.
