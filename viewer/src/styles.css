@@ -549,3 +549,35 @@ body.resizing-bubble { cursor: nwse-resize; user-select: none; }
 .link-label.dot:not(:hover) > * { display: none; }
 .link-label.dot:not(:hover)::after { content: "⋯"; font-size: 13px; font-weight: 700; line-height: 1; }
 .link-label.dot:hover { z-index: 10; }
+
+/* C4 notation on a container map (D36): the type under the name, a cylinder for data, a person's figure, dashed
+   software-system boundaries, and a key that also says what proves each part. */
+.step.c4 .step-head { gap: 0; }
+.c4-caption { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.c4-person { border-radius: 30px 30px 16px 16px; border-style: solid; }
+.step.c4-person .step-mark { background: var(--ai-soft); color: var(--ai); }
+.step.c4-software-system { border-style: dashed; }
+.step.c4-database { border-color: transparent; background: transparent; }
+.step.c4-database .c4-shape { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); overflow: visible; z-index: -1; }
+.step.c4-database .c4-shape path { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5px; }
+.step.c4-database .c4-shape path + path { fill: none; }
+.step.c4-database.unconfirmed .c4-shape path { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+.step.c4-database.hl .c4-shape path:first-child { fill: var(--lamp-soft); }
+.step.c4-database.selected .c4-shape path { stroke-width: 2.5px; }
+.step.c4-database { padding: 15px 14px 11px; gap: 5px; }
+.area.c4-boundary { border-style: dashed; border-color: var(--line-strong); }
+.area-c4 { font-weight: 500; font-size: 12px; }
+.react-flow__edge.link.by-text .react-flow__edge-path { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.c4-key { display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 14px; padding: 8px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; font-size: 12px; color: var(--muted); box-shadow: var(--shadow); }
+.c4-key .change-key-title { grid-column: 1 / -1; color: var(--ink); font-weight: 600; }
+.key-c4 { width: 16px; height: 12px; border: 1.5px solid var(--ink); border-radius: 3px; flex: none; font-style: normal; display: inline-grid; place-items: center; font-size: 9px; line-height: 1; }
+.key-c4.key-person { border-radius: 8px 8px 3px 3px; color: var(--ai); }
+.key-c4.key-db { border-radius: 7px / 3px; }
+.key-c4.key-ext { border-style: dashed; }
+.key-c4.key-boundary { border: 1px dashed var(--line-strong); border-radius: 4px; width: 20px; }
+.key-line { width: 22px; height: 0; border-top: 1.5px solid var(--line-strong); flex: none; }
+.key-line.key-text { border-top-style: dotted; border-top-width: 2px; }
+.key-line.key-unconfirmed { border-top-style: dashed; }
+.c4-key .change-key-title { display: flex; justify-content: space-between; align-items: center; }
+.c4-key-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+.c4-key-close:hover { color: var(--ink); }

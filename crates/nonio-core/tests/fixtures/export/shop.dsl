@@ -1,7 +1,7 @@
 workspace "Which screens call which API handlers?" "Exported by nonio from a checked map; tags say what proves each part." {
     model {
-        shopper = softwareSystem "Shopper" "Someone who buys from the shop." {
-            tags "External" "nonio:text"
+        shopper = person "Shopper" "Someone who buys from the shop." {
+            tags "nonio:text"
         }
         system_apps = softwareSystem "Applications" {
             k_web = container "Web app" "" "Vue" {

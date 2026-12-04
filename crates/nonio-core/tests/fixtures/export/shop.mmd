@@ -1,6 +1,6 @@
 C4Container
     title Which screens call which API handlers?
-    System_Ext(shopper, "Shopper", "Someone who buys from the shop. (text)")
+    Person(shopper, "Shopper", "Someone who buys from the shop. (text)")
     System_Boundary(system_apps, "Applications") {
         Container(k_web, "Web app", "Vue", "text")
         Container(k_api, "API", "Spring Boot", "Takes orders and invoices, and keeps them in the 'orders' table. (text)")
