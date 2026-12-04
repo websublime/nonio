@@ -264,7 +264,7 @@ function MapScreen({ mapId, onStopped }: { mapId: string; onStopped: () => void 
           <MapSwitcher mapId={mapId} question={s.map?.question ?? s.job?.question ?? ''} making={s.job?.kind === 'make'} />
         </div>
         <MapStatus report={s.report} />
-        {s.map?.view === 'containers' && s.report && <ExportButton mapId={mapId} onError={(message) => dispatch({ type: 'error', message })} />}
+        {(s.map?.view === 'containers' || s.map?.view === 'context') && s.report && <ExportButton mapId={mapId} onError={(message) => dispatch({ type: 'error', message })} />}
         <a className="pill-btn" href={pageUrl()} title="Ask a new question and make a map for it">New map</a>
         <StopButton busy={!!s.job} agentName={s.agent.name} onStopped={onStopped} onError={(message) => dispatch({ type: 'error', message })} />
         <span className={s.connected ? 'live on' : 'live'} title={s.connected ? 'Connected to nonio' : 'Reconnecting to nonio…'} />

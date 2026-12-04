@@ -57,7 +57,7 @@ string_enum!(
     Slot { Top = "top", Left = "left", Main = "main", Right = "right", Bottom = "bottom" }
 );
 string_enum!(ProposalKind { Add = "add", Change = "change", Remove = "remove" });
-string_enum!(View { Journey = "journey", Timeline = "timeline", Containers = "containers" });
+string_enum!(View { Journey = "journey", Timeline = "timeline", Containers = "containers", Context = "context" });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenElement {

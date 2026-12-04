@@ -30,3 +30,10 @@ describe('C4 notation', () => {
     expect(c4Element({ kind: 'external', name: 'Mixed', evidence: at('web/App.tsx', 'api/pay.ts') }).type).toBe('Software System');
   });
 });
+
+describe('C4 notation on a context map', () => {
+  it('takes every box that is not outside for a software system of the repo', () => {
+    expect(c4Element({ kind: 'step', name: 'Shop', evidence: [{ file: 'docker-compose.yml' }] }, 'context').type).toBe('Software System');
+    expect(c4Element({ kind: 'external', name: 'Shopper', evidence: [{ file: 'web/src/OrderList.vue' }] }, 'context').type).toBe('Person');
+  });
+});

@@ -47,7 +47,7 @@ fn exports_a_saved_container_map_and_says_why_it_cannot() {
     flow.view = None;
     save(dir.path(), "shop-flow", flow);
     let e = export_saved(dir.path(), "shop-flow", ExportFormat::Structurizr).unwrap_err();
-    assert!(e.starts_with("Only a container map"), "{e}");
+    assert!(e.starts_with("Only a container or context map"), "{e}");
 }
 
 #[tokio::test]

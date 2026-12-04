@@ -23,9 +23,13 @@ fn files(root: &std::path::Path) -> Vec<String> {
 }
 
 fn checked() -> (nonio_core::CodeMap, nonio_core::CheckReport) {
+    checked_map("shop.containers.map.json")
+}
+
+fn checked_map(name: &str) -> (nonio_core::CodeMap, nonio_core::CheckReport) {
     let root = fixtures().join("shop");
     let scanner = nonio_scan::Scanner::new(&root, files(&root));
-    let map = load(&json("shop.containers.map.json"));
+    let map = load(&json(name));
     let report = nonio_core::check(&map, &root, &scanner, &nonio_core::CheckOptions::default()).unwrap();
     (map, report)
 }
@@ -66,4 +70,24 @@ fn only_a_container_map_is_a_c4_model() {
     let (mut map, report) = checked();
     map.view = None;
     assert_eq!(export(&map, &report, ExportFormat::Structurizr), Err(ExportError::NotContainers));
+}
+
+#[test]
+fn exports_a_context_map_as_a_system_context_view() {
+    let (map, report) = checked_map("shop.context.map.json");
+    // The system is the whole repo (the compose file's `services:` line), and both outside systems are facts.
+    assert!(report.nodes.values().all(|n| n.status == nonio_core::Status::Confirmed), "{:?}", report.nodes);
+    for id in ["shop-stripe", "shop-resend"] {
+        assert_eq!(report.edges[id].proof, Some(nonio_core::Proof::Fact), "{id}: {:?}", report.edges[id].reasons);
+    }
+    let dsl = export(&map, &report, ExportFormat::Structurizr).unwrap();
+    expected("shop.context.dsl", &dsl);
+    assert!(dsl.contains("shop = softwareSystem \"Shop\""), "{dsl}");
+    assert!(dsl.contains("systemContext shop \"shop_context\""), "{dsl}");
+    assert!(!dsl.contains(" container "), "{dsl}");
+    let mermaid = export(&map, &report, ExportFormat::MermaidC4).unwrap();
+    expected("shop.context.mmd", &mermaid);
+    assert!(mermaid.starts_with("C4Context\n"), "{mermaid}");
+    assert!(mermaid.contains("Person(shopper,") && mermaid.contains("System(shop, \"Shop\""), "{mermaid}");
+    assert!(mermaid.contains("Rel(shop, stripe, \"takes payments\", \"fact\")"), "{mermaid}");
 }
