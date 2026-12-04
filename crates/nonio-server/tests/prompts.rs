@@ -144,4 +144,6 @@ fn a_container_map_s_prompt_is_the_answer_prompt_with_the_container_rules_added(
     assert_eq!(was, ["- It follows what ha", "- Aim for 6–8 boxes ", "- Before returning, "]);
     assert!(changed[1].1.contains(&format!("up to {CONTAINERS_MAX_NODES}")));
     assert!(containers.contains(r#"Set `"view": "containers"`"#));
+    // What the framework does on its own is `then`: no code shows it.
+    assert!(containers.contains("registering with a service registry"));
 }

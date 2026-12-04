@@ -883,11 +883,23 @@ fn check_edge_now(e: &MapEdge, by_id: &HashMap<&str, &MapNode>, side: &Side<'_>,
             .boxes
             .get_or_init(|| by_id.values().filter_map(|n| container_of(n, side, window)).collect())
             .clone();
-        if let (Some(a), Some(b)) = (container_of(from, side, window), container_of(to, side, window)) {
-            if let Err(why) = container_request(side, &a, &b, &boxes) {
-                reasons.push(why);
+        match (container_of(from, side, window), container_of(to, side, window)) {
+            (None, None) => {}
+            (Some(a), Some(b)) => {
+                if let Err(why) = container_request(side, &a, &b, &boxes) {
+                    reasons.push(why);
+                }
+                return result(evidence, reasons, Proof::Fact);
             }
-            return result(evidence, reasons, Proof::Fact);
+            // One end is a container and the other isn't: say that, not what an arrow between functions needs (D36).
+            (a, _) => {
+                let (c, other) = if a.is_some() { (from, to) } else { (to, from) };
+                reasons.push(format!(
+                    "{} is a container but {} isn't: an arrow between containers needs both boxes cited at a manifest (package.json, pom.xml, build.gradle, pyproject.toml, Dockerfile) or at a service of a compose file (compose.yaml, docker-compose.yml)",
+                    c.id, other.id
+                ));
+                return result(evidence, reasons, Proof::Fact);
+            }
         }
     }
 

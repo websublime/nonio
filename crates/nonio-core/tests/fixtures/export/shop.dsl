@@ -19,6 +19,9 @@ workspace "Which screens call which API handlers?" "Exported by nonio from a che
             k_nuxt = container "Cart" "" "Nuxt" {
                 tags "nonio:text"
             }
+            k_config = container "Cart settings" "" "" {
+                tags "nonio:text"
+            }
         }
         system_data = softwareSystem "Data" {
             k_db = container "Database" "" "Postgres" {
