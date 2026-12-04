@@ -26,6 +26,7 @@ import type { Sel, View } from './state';
 import { ScreenThumb } from './screen';
 import { planGhost, planLabel, planMarks, planViews, type Plan } from './plan';
 import type { CheckReport, CodeMap, FixProposal, ScreenShow } from './types';
+import { c4Caption, c4Element, type C4Type } from './c4';
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');
 
@@ -53,6 +54,8 @@ type StepData = {
   quiet: 'before' | 'after' | null;
   /** The way through this box is on, in its colour (see `branchFor`); none for what the ways share. */
   branch?: Branch | null;
+  /** On a container map: the box in C4 notation (what it is, and its technology), and what proves it. */
+  c4?: { type: C4Type; caption: string; proof: 'fact' | 'text' | null } | null;
   /** Set on a journey map: the box is drawn as part of a user flow, with no code on it. */
   journey?: { w: number; h: number; shape: 'screen' | 'action' | 'choice'; outside: boolean; stage: string | null; show: ScreenShow | null; branch: Branch | null };
   onClick: (additive: boolean) => void;
@@ -140,6 +143,41 @@ function BranchKey({ branches, journey }: { branches: readonly Branch[]; journey
     </div>
   );
 }
+const isPersonNode = (n: { kind: string; name: string; evidence: { file: string }[] }) => c4Element(n).type === 'Person';
+
+/** The key to a container map in C4 notation, and to what proves each part. */
+function C4Key({ people }: { people: boolean }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem('nonio-c4-key') !== 'closed';
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem('nonio-c4-key', open ? 'closed' : 'open');
+    } catch {
+      // Not remembered: fine.
+    }
+  };
+  if (!open) return <button className="pill-btn c4-key-open" onClick={toggle} title="Show the key to the C4 notation">C4 key</button>;
+  return (
+    <div className="c4-key" aria-label="Key">
+      <span className="change-key-title">C4 containers<button className="c4-key-close" onClick={toggle} title="Hide the key" aria-label="Hide the key">×</button></span>
+      {people && <span className="key-item"><i className="key-c4 key-person" aria-hidden="true">☺</i>Person</span>}
+      <span className="key-item"><i className="key-c4 key-container" aria-hidden="true" />Container</span>
+      <span className="key-item"><i className="key-c4 key-db" aria-hidden="true" />Database</span>
+      <span className="key-item"><i className="key-c4 key-ext" aria-hidden="true" />Outside system</span>
+      <span className="key-item"><i className="key-c4 key-boundary" aria-hidden="true" />Software system</span>
+      <span className="key-item" title="nonio reads this arrow from the code itself"><i className="key-line key-fact" aria-hidden="true" />Proved by code facts</span>
+      <span className="key-item" title="Only the lines the map cites say this"><i className="key-line key-text" aria-hidden="true" />Proved by cited lines</span>
+      <span className="key-item" title="The checker couldn't confirm this"><i className="key-line key-unconfirmed" aria-hidden="true" />Not confirmed</span>
+    </div>
+  );
+}
+
 /** The key to a map with a proposal: the code now, with the change (or each of its options), or both at once. */
 function PlanKey({ views, plan, onPlan, shown }: { views: readonly Plan[]; plan: Plan; onPlan: (p: Plan) => void; shown: ReadonlySet<string> }) {
   return (
@@ -158,7 +196,7 @@ function PlanKey({ views, plan, onPlan, shown }: { views: readonly Plan[]; plan:
     </div>
   );
 }
-type AreaData = { label: string; note: string | null; dim: boolean };
+type AreaData = { label: string; note: string | null; dim: boolean; boundary?: boolean };
 type LinkData = {
   label: string;
   /** Sideways bend in px, so arrows between the same two steps don't hide each other. */
@@ -176,6 +214,8 @@ type LinkData = {
   change?: Change | null;
   ghost?: Ghost | null;
   confirmed: boolean;
+  /** On a container map, an arrow proven by its cited lines alone (not by the code facts): drawn dotted. */
+  byText?: boolean;
   hl: boolean;
   dim: boolean;
   selected: boolean;
@@ -205,31 +245,51 @@ function Handles() {
   );
 }
 
+/** C4 shapes: a person has a head over the box, a database is a cylinder. Drawn behind the words. */
+function C4Shape({ type }: { type: C4Type }) {
+  if (type === 'Database') {
+    return (
+      <svg className="c4-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M1,9 A49,8 0 0 1 99,9 L99,91 A49,8 0 0 1 1,91 Z" vectorEffect="non-scaling-stroke" />
+        <path d="M1,9 A49,8 0 0 0 99,9" vectorEffect="non-scaling-stroke" />
+      </svg>
+    );
+  }
+  return null;
+}
+
+/** The little figure beside a C4 caption. */
+const C4_MARK: Record<C4Type, string> = { Person: '☺', 'Software System': '↗', Container: '▢', Database: '▤' };
+
 function StepNode({ data }: NodeProps<StepNodeT>) {
   if (data.journey) return <JourneyNode data={data} />;
+  const c4 = data.c4;
+  const plainHead = !data.proposal && !data.change && !data.ghost;
   return (
     // `nopan`: pressing on a step must not start a canvas pan, or the pan can swallow the click.
     <div
-      className={cls('step', 'nopan', `kind-${data.kind}`, !data.confirmed && 'unconfirmed', proposalClass(data.proposal), changeClass(data.change), data.quiet && 'quiet', data.ghost && 'ghost', branchClass(data.branch), data.selected && 'selected', data.hl && 'hl', data.dim && 'dim')}
+      className={cls('step', 'nopan', `kind-${data.kind}`, c4 && `c4 c4-${c4.type.replace(' ', '-').toLowerCase()}`, !data.confirmed && 'unconfirmed', proposalClass(data.proposal), changeClass(data.change), data.quiet && 'quiet', data.ghost && 'ghost', branchClass(data.branch), data.selected && 'selected', data.hl && 'hl', data.dim && 'dim')}
       onClick={(e) => {
         e.stopPropagation();
         data.onClick(e.shiftKey || e.metaKey);
       }}
     >
       <Handles />
-      {/* Plain steps need no label; the other kinds say what they are. */}
-      {(KIND[data.kind] || data.fresh || data.screen || data.proposal || data.change || data.ghost) && (
+      {c4 && <C4Shape type={c4.type} />}
+      {/* Plain steps need no label; the other kinds say what they are. On a container map every box says its C4 type. */}
+      {(c4 || KIND[data.kind] || data.fresh || data.screen || data.proposal || data.change || data.ghost) && (
         <div className="step-head">
           {data.ghost && <span className="badge-ghost" title={GHOST[data.ghost].title}>{GHOST[data.ghost].label}</span>}
           {data.proposal && <span className="badge-proposal">{data.proposal.quiet && data.proposal.state === 'pending' ? QUIET[data.proposal.kind] : PROPOSAL[data.proposal.kind][data.proposal.state]}</span>}
           {data.change && <span className="badge-change" title={CHANGE[data.change].title}>{data.quiet === 'before' ? 'Changes later' : CHANGE[data.change].label}{data.changeSize && !data.quiet && <span className="change-size"> {data.changeSize}</span>}</span>}
-          {KIND[data.kind] && !data.proposal && !data.change && !data.ghost && <><i className="step-mark" aria-hidden="true">{KIND[data.kind]![1]}</i>{KIND[data.kind]![0]}</>}
+          {c4 && plainHead && <span className="c4-caption" title={`C4: ${c4.caption}`}><i className="step-mark" aria-hidden="true">{C4_MARK[c4.type]}</i>[{c4.caption}]</span>}
+          {!c4 && KIND[data.kind] && plainHead && <><i className="step-mark" aria-hidden="true">{KIND[data.kind]![1]}</i>{KIND[data.kind]![0]}</>}
           {data.screen && <span className="badge-screen" title="Select this step to see the screen">▣ Screen</span>}
           {data.fresh && <span className="badge-new">New</span>}
         </div>
       )}
       <div className="step-name" title={data.name}>{data.name}</div>
-      <div className="step-code" title={data.proposal?.state === 'pending' ? PROPOSAL[data.proposal.kind].title : data.confirmed ? 'Confirmed against the code' : "The checker couldn't confirm this against the code"}>
+      <div className="step-code" title={data.proposal?.state === 'pending' ? PROPOSAL[data.proposal.kind].title : data.confirmed ? (c4?.proof === 'fact' ? 'Confirmed by the facts nonio reads from the code' : c4?.proof === 'text' ? 'Confirmed by the cited lines' : 'Confirmed against the code') : "The checker couldn't confirm this against the code"}>
         {(data.proposal?.state === 'pending' && data.proposal.kind === 'add') || data.ghost === 'unbuilt' || data.ghost === 'other'
           ? <span className="pmark">+</span>
           : data.proposal?.state === 'done' && data.proposal.kind !== 'add'
@@ -280,9 +340,10 @@ function JourneyNode({ data }: { data: StepData }) {
 
 function AreaNode({ data }: NodeProps<AreaNodeT>) {
   return (
-    <div className={cls('area', data.dim && 'dim')}>
+    <div className={cls('area', data.boundary && 'c4-boundary', data.dim && 'dim')}>
       <div className="area-label">
         {data.label}
+        {data.boundary && <span className="area-c4"> [Software System]</span>}
         {data.note && <span className="area-note"> {data.note}</span>}
       </div>
     </div>
@@ -504,6 +565,8 @@ export function MapGraph(p: GraphProps) {
     if (!layout) return [];
     const l = layout.layout;
     const reached = (areaId: string) => !lit || p.map.nodes.some((n) => n.area === areaId && lit.has(n.id));
+    // A container map is drawn in C4 notation: an area holding containers is the software system around them.
+    const c4 = p.map.view === 'containers' && !l.flat;
     const areaNodes: AreaNodeT[] = p.map.areas.flatMap((a) => {
       const box = l.areas[a.id];
       if (!box) return [];
@@ -515,7 +578,7 @@ export function MapGraph(p: GraphProps) {
         // The size the layout gave it, so React Flow never hides it while waiting to measure it (see below).
         initialWidth: box.w,
         initialHeight: box.h,
-        data: { label: a.label, note: null, dim: !reached(a.id) },
+        data: { label: a.label, note: null, dim: !reached(a.id), boundary: c4 && p.map.nodes.some((n) => n.area === a.id && n.kind !== 'external') },
         selectable: false,
         draggable: false,
         zIndex: 0,
@@ -540,6 +603,7 @@ export function MapGraph(p: GraphProps) {
       const at = n.evidence[0];
       const sub = n.symbol ? n.symbol.slice(n.symbol.indexOf('#') + 1) : at ? `${at.file.split('/').pop()}:${at.line}` : 'not in the code yet';
       const check = p.report?.nodes[n.id];
+      const element = c4 ? c4Element(n) : null;
       const branch = branchFor('node', n.id, !!check && (check.status !== 'unconfirmed' || !!check.proposal) && !drawnAs(check.change?.kind ?? null) && !ghostOf(n.id));
       return [{
         id: n.id,
@@ -552,8 +616,9 @@ export function MapGraph(p: GraphProps) {
         initialWidth: box.w,
         initialHeight: box.h,
         data: {
-          name: n.name,
+          name: element?.name ?? n.name,
           sub,
+          c4: element && { type: element.type, caption: c4Caption(element), proof: check?.status === 'confirmed' ? check.proof : null },
           kind: n.kind,
           confirmed: !!p.report && p.report.nodes[n.id]?.status !== 'unconfirmed',
           proposal: shownProposal(n.id),
@@ -600,6 +665,7 @@ export function MapGraph(p: GraphProps) {
     };
     const out: LinkEdgeT[] = p.map.edges.map((e) => {
       const confirmed = !!p.report && p.report.edges[e.id]?.status !== 'unconfirmed';
+      const byText = p.map.view === 'containers' && p.report?.edges[e.id]?.status === 'confirmed' && p.report.edges[e.id]?.proof !== 'fact';
       const proposal = shownProposal(e.id);
       const change = drawnAs(p.report?.edges[e.id]?.change?.kind ?? null);
       // An arrow is a shadow when it isn't in this version, or when a box at either end isn't.
@@ -613,7 +679,7 @@ export function MapGraph(p: GraphProps) {
         target: e.to,
         ...handles(e.from, e.to),
         type: 'link' as const,
-        className: cls('link', `link-${variant}`, !confirmed && 'unconfirmed', proposalClass(proposal), changeClass(change), shadow && 'ghost', branchClass(branch), on(e.id) && 'hl', !!hl && !on(e.id) && 'dim', sel.edges.includes(e.id) && 'selected'),
+        className: cls('link', `link-${variant}`, !confirmed && 'unconfirmed', byText && 'by-text', proposalClass(proposal), changeClass(change), shadow && 'ghost', branchClass(branch), on(e.id) && 'hl', !!hl && !on(e.id) && 'dim', sel.edges.includes(e.id) && 'selected'),
         markerEnd: marker(shadow ? 'var(--line)' : branch ? `var(--branch-${branch.colour})` : proposal?.state === 'pending' && proposal.kind !== 'remove' ? 'var(--ai)' : change === 'added' ? 'var(--ok)' : change === 'removed' ? 'var(--dead)' : on(e.id) ? 'var(--path)' : 'var(--line-strong)'),
         zIndex: 1,
         data: {
@@ -626,6 +692,7 @@ export function MapGraph(p: GraphProps) {
           change,
           ghost: shadow,
           confirmed,
+          byText,
           hl: isHl,
           dim: !!hl && !on(e.id) && !sel.edges.includes(e.id),
           selected: sel.edges.includes(e.id),
@@ -822,6 +889,11 @@ export function MapGraph(p: GraphProps) {
       maxZoom={2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} />
+      {p.map.view === 'containers' && !layout?.layout.flat && (
+        <Panel position="top-right">
+          <C4Key people={p.map.nodes.some((n) => isPersonNode(n))} />
+        </Panel>
+      )}
       {(p.report?.since?.commit || planIn.length > 0 || branches.length > 0) && (
         // One panel for both keys, so they stack instead of covering each other.
         <Panel position="top-left">

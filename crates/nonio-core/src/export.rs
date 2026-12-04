@@ -3,8 +3,8 @@
 //! `text` from the cited lines alone; a `text` relationship is drawn dashed). Deterministic: the same map and report
 //! give the same text.
 //!
-//! Each area with boxes of its own becomes a software system holding them as containers; an `external` box (a person
-//! or an outside system) is a software system of its own. A name like "API (Spring Boot)" gives the container its
+//! Each area with boxes of its own becomes a software system holding them as containers; an `external` box is a person
+//! when it cites only screens (the entry where they act, see `is_person`), else an outside software system of its own. A name like "API (Spring Boot)" gives the container its
 //! technology.
 
 use std::collections::{HashMap, HashSet};
@@ -79,6 +79,21 @@ fn split_name(name: &str) -> (String, Option<String>) {
         }
     }
     (name.to_string(), None)
+}
+
+/// Files a person acts in: a page or a component of one. The viewer's `c4.ts` uses the same list.
+const UI_EXTENSIONS: &[&str] = &["vue", "svelte", "astro", "html", "htm", "jsx", "tsx"];
+
+/// An outside box is a person when every line it cites is in a screen, and an outside system otherwise.
+fn is_person(n: &MapNode) -> bool {
+    n.kind == NodeKind::External
+        && !n.evidence.is_empty()
+        && n.evidence.iter().all(|e| {
+            std::path::Path::new(&e.file)
+                .extension()
+                .and_then(|x| x.to_str())
+                .is_some_and(|x| UI_EXTENSIONS.contains(&x.to_ascii_lowercase().as_str()))
+        })
 }
 
 /// An identifier both formats accept, unique among `used`.
@@ -167,6 +182,16 @@ fn structurizr(map: &CodeMap, m: &Model<'_>) -> String {
     ));
     o.push("    model {".into());
     for e in &m.externals {
+        if is_person(e.node) {
+            o.push(format!(
+                "        {} = person \"{}\" \"{}\" {{\n            tags \"nonio:{}\"\n        }}",
+                e.ident,
+                q(&e.name),
+                description(e.node),
+                e.proof
+            ));
+            continue;
+        }
         o.push(format!(
             "        {} = softwareSystem \"{}\" \"{}\" {{\n            tags \"External\" \"nonio:{}\"\n        }}",
             e.ident,
@@ -225,7 +250,8 @@ fn mermaid(map: &CodeMap, m: &Model<'_>) -> String {
     };
     let mut o = vec!["C4Container".to_string(), format!("    title {}", q(&map.question))];
     for e in &m.externals {
-        o.push(format!("    System_Ext({}, \"{}\", \"{}\")", e.ident, q(&e.name), descr(e)));
+        let shape = if is_person(e.node) { "Person" } else { "System_Ext" };
+        o.push(format!("    {shape}({}, \"{}\", \"{}\")", e.ident, q(&e.name), descr(e)));
     }
     for (id, label, containers) in &m.systems {
         o.push(format!("    System_Boundary({id}, \"{}\") {{", q(label)));
@@ -256,6 +282,22 @@ mod tests {
         assert_eq!(split_name("API (Spring Boot)"), ("API".into(), Some("Spring Boot".into())));
         assert_eq!(split_name("Web app"), ("Web app".into(), None));
         assert_eq!(split_name("Odd ()"), ("Odd ()".into(), None));
+    }
+
+    #[test]
+    fn takes_an_outside_box_citing_only_screens_for_a_person() {
+        let node = |files: &[&str]| -> MapNode {
+            serde_json::from_value(serde_json::json!({
+                "id": "x", "name": "X", "kind": "external", "area": "a",
+                "evidence": files.iter().map(|f| serde_json::json!({ "file": f, "line": 1, "text": "x" })).collect::<Vec<_>>(),
+            }))
+            .unwrap()
+        };
+        assert!(is_person(&node(&["web/src/OrderList.vue"])));
+        assert!(is_person(&node(&["app/page.TSX"])));
+        assert!(!is_person(&node(&["api/src/pay.ts"])));
+        assert!(!is_person(&node(&["web/App.tsx", "api/pay.ts"])));
+        assert!(!is_person(&node(&[])));
     }
 
     #[test]
