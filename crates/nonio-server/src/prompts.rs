@@ -134,6 +134,9 @@ pub enum Scope {
     /// The containers of the system (C4 Containers, D36): the apps and data stores that run on their own, and how
     /// they talk.
     Containers,
+    /// The system in its context (C4 System Context, D36): the system as one box, the people who use it and the
+    /// outside systems it talks to.
+    Context,
 }
 
 /// The most containers a container map is asked for.
@@ -151,8 +154,37 @@ pub const CONTAINER_RULES: &[&str] = &[
     r#"- Not arrows: `depends_on`, start order, build steps, shared libraries. Not boxes: a folder with no manifest, a library the apps import."#,
 ];
 
+/// The most boxes a context map is asked for.
+pub const CONTEXT_MAX_NODES: usize = 12;
+
+pub const CONTEXT_RULES: &[&str] = &[
+    r#"## This map is a system context diagram (the Context level of the C4 model)"#,
+    r#"- Set `"view": "context"`. One box for the software system this repo builds: `kind` step, named for what it is ("Shop", "Petclinic"), cited at the line with its name in the manifest at the repo root (`package.json`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `pyproject.toml`, `Dockerfile`) or at the `services:` line of the compose file. Leave `symbol` out: the checker reads the box as all the code under that folder. Its parts (apps, databases, services) are not boxes here; they belong to the containers level."#,
+    r#"- A person who uses the system is an external box cited at the entry where they act (the login page, the first screen). Arrows between people and the system are `then`."#,
+    r#"- An outside system the system talks to (a payment provider, an email service, an AI model's API) is an external box cited at the line of the code that talks to it: the call with its literal URL (`https://api.stripe.com/...`), or the import of its SDK (`import { Resend } from 'resend'`). The arrow from the system to it is `request` when the box cites the call, `imports` when it cites the SDK's import; the checker confirms it from that line. One you know only from configuration or documentation is `then`, cited there."#,
+    r#"- Box `name`: who or what it is ("Customer", "Stripe (payments)"). Arrow `label`: what the system uses it for ("takes payments", "sends receipts")."#,
+    r#"- Areas: one for the system, one for the people, one for the outside systems."#,
+    r#"- Not boxes: a library that talks to nothing outside (a UI kit, a date library), the system's own databases and services."#,
+];
+
 /// The most boxes an inventory is asked for. Past it the map stops being readable; split it by area instead.
 pub const INVENTORY_MAX_NODES: usize = 40;
+
+/// The lines of `MAP_RULES` a context map replaces, each with what it says instead.
+fn context_rule(rule: &str) -> Option<String> {
+    let line = if rule.starts_with("- It follows what happens") {
+        "- It shows the system as one box, the people who use it and the outside systems it talks to (see the context rules below).".to_string()
+    } else if rule.starts_with("- Aim for 6–8 boxes") {
+        format!(
+            "- One box for the system, and one per kind of person and per outside system, up to {CONTEXT_MAX_NODES}."
+        )
+    } else if rule.starts_with("- Before returning, go through the boxes") {
+        "- Before returning, check that the system is one box, that every other box is a person or an outside system, and that every arrow to an outside system cites the line of the code that talks to it.".to_string()
+    } else {
+        return None;
+    };
+    Some(line)
+}
 
 /// The lines of `MAP_RULES` a container map replaces, each with what it says instead.
 fn containers_rule(rule: &str) -> Option<String> {
@@ -213,6 +245,10 @@ pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> Strin
             out.extend(rules.iter().map(|r| containers_rule(r).unwrap_or_else(|| r.to_string())));
             out.push(String::new());
             push_rules(&mut out, CONTAINER_RULES);
+        } else if scope == Scope::Context && std::ptr::eq(rules, MAP_RULES) {
+            out.extend(rules.iter().map(|r| context_rule(r).unwrap_or_else(|| r.to_string())));
+            out.push(String::new());
+            push_rules(&mut out, CONTEXT_RULES);
         } else {
             push_rules(&mut out, rules);
         }

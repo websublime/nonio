@@ -146,7 +146,7 @@ function BranchKey({ branches, journey }: { branches: readonly Branch[]; journey
 const isPersonNode = (n: { kind: string; name: string; evidence: { file: string }[] }) => c4Element(n).type === 'Person';
 
 /** The key to a container map in C4 notation, and to what proves each part. */
-function C4Key({ people }: { people: boolean }) {
+function C4Key({ level, people }: { level: 'containers' | 'context'; people: boolean }) {
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem('nonio-c4-key') !== 'closed';
@@ -165,12 +165,18 @@ function C4Key({ people }: { people: boolean }) {
   if (!open) return <button className="pill-btn c4-key-open" onClick={toggle} title="Show the key to the C4 notation">C4 key</button>;
   return (
     <div className="c4-key" aria-label="Key">
-      <span className="change-key-title">C4 containers<button className="c4-key-close" onClick={toggle} title="Hide the key" aria-label="Hide the key">×</button></span>
+      <span className="change-key-title">{level === 'context' ? 'C4 system context' : 'C4 containers'}<button className="c4-key-close" onClick={toggle} title="Hide the key" aria-label="Hide the key">×</button></span>
       {people && <span className="key-item"><i className="key-c4 key-person" aria-hidden="true">☺</i>Person</span>}
-      <span className="key-item"><i className="key-c4 key-container" aria-hidden="true" />Container</span>
-      <span className="key-item"><i className="key-c4 key-db" aria-hidden="true" />Database</span>
+      {level === 'context' ? (
+        <span className="key-item"><i className="key-c4 key-container" aria-hidden="true" />This software system</span>
+      ) : (
+        <>
+          <span className="key-item"><i className="key-c4 key-container" aria-hidden="true" />Container</span>
+          <span className="key-item"><i className="key-c4 key-db" aria-hidden="true" />Database</span>
+        </>
+      )}
       <span className="key-item"><i className="key-c4 key-ext" aria-hidden="true" />Outside system</span>
-      <span className="key-item"><i className="key-c4 key-boundary" aria-hidden="true" />Software system</span>
+      {level === 'containers' && <span className="key-item"><i className="key-c4 key-boundary" aria-hidden="true" />Software system</span>}
       <span className="key-item" title="nonio reads this arrow from the code itself"><i className="key-line key-fact" aria-hidden="true" />Proved by code facts</span>
       <span className="key-item" title="Only the lines the map cites say this"><i className="key-line key-text" aria-hidden="true" />Proved by cited lines</span>
       <span className="key-item" title="The checker couldn't confirm this"><i className="key-line key-unconfirmed" aria-hidden="true" />Not confirmed</span>
@@ -268,7 +274,7 @@ function StepNode({ data }: NodeProps<StepNodeT>) {
   return (
     // `nopan`: pressing on a step must not start a canvas pan, or the pan can swallow the click.
     <div
-      className={cls('step', 'nopan', `kind-${data.kind}`, c4 && `c4 c4-${c4.type.replace(' ', '-').toLowerCase()}`, !data.confirmed && 'unconfirmed', proposalClass(data.proposal), changeClass(data.change), data.quiet && 'quiet', data.ghost && 'ghost', branchClass(data.branch), data.selected && 'selected', data.hl && 'hl', data.dim && 'dim')}
+      className={cls('step', 'nopan', `kind-${data.kind}`, c4 && `c4 c4-${c4.type.replace(' ', '-').toLowerCase()}`, c4?.type === 'Software System' && data.kind !== 'external' && 'c4-own', !data.confirmed && 'unconfirmed', proposalClass(data.proposal), changeClass(data.change), data.quiet && 'quiet', data.ghost && 'ghost', branchClass(data.branch), data.selected && 'selected', data.hl && 'hl', data.dim && 'dim')}
       onClick={(e) => {
         e.stopPropagation();
         data.onClick(e.shiftKey || e.metaKey);
@@ -282,7 +288,7 @@ function StepNode({ data }: NodeProps<StepNodeT>) {
           {data.ghost && <span className="badge-ghost" title={GHOST[data.ghost].title}>{GHOST[data.ghost].label}</span>}
           {data.proposal && <span className="badge-proposal">{data.proposal.quiet && data.proposal.state === 'pending' ? QUIET[data.proposal.kind] : PROPOSAL[data.proposal.kind][data.proposal.state]}</span>}
           {data.change && <span className="badge-change" title={CHANGE[data.change].title}>{data.quiet === 'before' ? 'Changes later' : CHANGE[data.change].label}{data.changeSize && !data.quiet && <span className="change-size"> {data.changeSize}</span>}</span>}
-          {c4 && plainHead && <span className="c4-caption" title={`C4: ${c4.caption}`}><i className="step-mark" aria-hidden="true">{C4_MARK[c4.type]}</i>[{c4.caption}]</span>}
+          {c4 && plainHead && <span className="c4-caption" title={`C4: ${c4.caption}`}><i className="step-mark" aria-hidden="true">{c4.type === 'Software System' && data.kind !== 'external' ? '■' : C4_MARK[c4.type]}</i>[{c4.caption}]</span>}
           {!c4 && KIND[data.kind] && plainHead && <><i className="step-mark" aria-hidden="true">{KIND[data.kind]![1]}</i>{KIND[data.kind]![0]}</>}
           {data.screen && <span className="badge-screen" title="Select this step to see the screen">▣ Screen</span>}
           {data.fresh && <span className="badge-new">New</span>}
@@ -565,8 +571,10 @@ export function MapGraph(p: GraphProps) {
     if (!layout) return [];
     const l = layout.layout;
     const reached = (areaId: string) => !lit || p.map.nodes.some((n) => n.area === areaId && lit.has(n.id));
-    // A container map is drawn in C4 notation: an area holding containers is the software system around them.
-    const c4 = p.map.view === 'containers' && !l.flat;
+    // A container or context map is drawn in C4 notation: on a container map, an area holding containers is the
+    // software system around them.
+    const level = p.map.view === 'containers' || p.map.view === 'context' ? p.map.view : null;
+    const c4 = !!level && !l.flat;
     const areaNodes: AreaNodeT[] = p.map.areas.flatMap((a) => {
       const box = l.areas[a.id];
       if (!box) return [];
@@ -578,7 +586,7 @@ export function MapGraph(p: GraphProps) {
         // The size the layout gave it, so React Flow never hides it while waiting to measure it (see below).
         initialWidth: box.w,
         initialHeight: box.h,
-        data: { label: a.label, note: null, dim: !reached(a.id), boundary: c4 && p.map.nodes.some((n) => n.area === a.id && n.kind !== 'external') },
+        data: { label: a.label, note: null, dim: !reached(a.id), boundary: c4 && level === 'containers' && p.map.nodes.some((n) => n.area === a.id && n.kind !== 'external') },
         selectable: false,
         draggable: false,
         zIndex: 0,
@@ -603,7 +611,7 @@ export function MapGraph(p: GraphProps) {
       const at = n.evidence[0];
       const sub = n.symbol ? n.symbol.slice(n.symbol.indexOf('#') + 1) : at ? `${at.file.split('/').pop()}:${at.line}` : 'not in the code yet';
       const check = p.report?.nodes[n.id];
-      const element = c4 ? c4Element(n) : null;
+      const element = c4 && level ? c4Element(n, level) : null;
       const branch = branchFor('node', n.id, !!check && (check.status !== 'unconfirmed' || !!check.proposal) && !drawnAs(check.change?.kind ?? null) && !ghostOf(n.id));
       return [{
         id: n.id,
@@ -665,7 +673,7 @@ export function MapGraph(p: GraphProps) {
     };
     const out: LinkEdgeT[] = p.map.edges.map((e) => {
       const confirmed = !!p.report && p.report.edges[e.id]?.status !== 'unconfirmed';
-      const byText = p.map.view === 'containers' && p.report?.edges[e.id]?.status === 'confirmed' && p.report.edges[e.id]?.proof !== 'fact';
+      const byText = (p.map.view === 'containers' || p.map.view === 'context') && p.report?.edges[e.id]?.status === 'confirmed' && p.report.edges[e.id]?.proof !== 'fact';
       const proposal = shownProposal(e.id);
       const change = drawnAs(p.report?.edges[e.id]?.change?.kind ?? null);
       // An arrow is a shadow when it isn't in this version, or when a box at either end isn't.
@@ -889,9 +897,9 @@ export function MapGraph(p: GraphProps) {
       maxZoom={2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} />
-      {p.map.view === 'containers' && !layout?.layout.flat && (
+      {(p.map.view === 'containers' || p.map.view === 'context') && !layout?.layout.flat && (
         <Panel position="top-right">
-          <C4Key people={p.map.nodes.some((n) => isPersonNode(n))} />
+          <C4Key level={p.map.view} people={p.map.nodes.some((n) => isPersonNode(n))} />
         </Panel>
       )}
       {(p.report?.since?.commit || planIn.length > 0 || branches.length > 0) && (

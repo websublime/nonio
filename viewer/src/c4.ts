@@ -1,4 +1,4 @@
-// C4 notation for a container map (D36): what each box is in C4 terms, its technology from the name, and the formats
+// C4 notation for a container or context map (D36): what each box is in C4 terms, its technology from the name, and the formats
 // a container map exports to. The same rules as `nonio-core/src/export.rs`, so the page and the export agree.
 
 export type ExportFormat = 'structurizr' | 'mermaid-c4';
@@ -29,9 +29,11 @@ export function isPerson(node: { kind: string; evidence: { file: string }[] }): 
   return node.kind === 'external' && node.evidence.length > 0 && node.evidence.every((e) => UI_FILE.test(e.file));
 }
 
-export function c4Element(node: { kind: string; name: string; evidence: { file: string }[] }): C4Element {
+/** A box in C4 terms. On a context map every box that isn't outside is one of the repo's software systems. */
+export function c4Element(node: { kind: string; name: string; evidence: { file: string }[] }, level: 'containers' | 'context' = 'containers'): C4Element {
   const [name, technology] = splitName(node.name);
-  const type: C4Type = node.kind === 'external' ? (isPerson(node) ? 'Person' : 'Software System') : node.kind === 'store' ? 'Database' : 'Container';
+  const type: C4Type =
+    node.kind === 'external' ? (isPerson(node) ? 'Person' : 'Software System') : level === 'context' ? 'Software System' : node.kind === 'store' ? 'Database' : 'Container';
   return { type, name, technology };
 }
 

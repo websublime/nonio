@@ -174,7 +174,7 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
                 "properties": {
                     "question": { "type": "string", "maxLength": 300, "description": "The person's question, in their own words (300 characters at most)." },
                     "inventory": { "type": "boolean", "description": format!("Only when the person asks to see every one of something (all the tables, every route, the whole schema): map each as its own box, up to {INVENTORY_MAX_NODES}. Leave it out for any other question; a map is normally a short answer of 6–12 boxes.") },
-                    "level": { "type": "string", "enum": ["containers"], "description": "Only when the person asks how the system is put together at the level of what runs (the apps, services, databases and how they talk; a C4 container diagram): pass \"containers\". Leave it out for any other question." },
+                    "level": { "type": "string", "enum": ["containers", "context"], "description": "Only for a C4 diagram. \"containers\" when the person asks how the system is put together at the level of what runs (the apps, services, databases and how they talk). \"context\" when they ask what the system is in its surroundings (who uses it and which outside systems it talks to). Leave it out for any other question." },
                     "repo": repo,
                 },
                 "required": ["question"],
@@ -297,7 +297,7 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
         name: EXPORT,
         title: "Export a container map",
         read_only: true,
-        description: "Check a saved container map (made with level \"containers\") against the code and return it as a C4 model: Structurizr DSL, or Mermaid C4 with format \"mermaid-c4\". Only what the check confirms is in it, each part tagged nonio:fact or nonio:text by what proves it. Give the text to the person as it is.".into(),
+        description: "Check a saved container or context map (made with level \"containers\" or \"context\") against the code and return it as a C4 model: Structurizr DSL, or Mermaid C4 with format \"mermaid-c4\". Only what the check confirms is in it, each part tagged nonio:fact or nonio:text by what proves it. Give the text to the person as it is.".into(),
         schema: json!({
             "type": "object",
             "properties": {
@@ -609,6 +609,8 @@ impl Channel {
                 let server = self.server_for(&self.root_of(s("repo"))?).await?;
                 let scope = if s("level") == Some("containers") {
                     Scope::Containers
+                } else if s("level") == Some("context") {
+                    Scope::Context
                 } else if args.get("inventory").and_then(Value::as_bool) == Some(true) {
                     Scope::Inventory
                 } else {
