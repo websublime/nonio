@@ -10,6 +10,10 @@
     {
       "id": "data",
       "label": "Data"
+    },
+    {
+      "id": "people",
+      "label": "People"
     }
   ],
   "nodes": [
@@ -23,7 +27,8 @@
           "line": 2,
           "text": "\"name\": \"shop-web\""
         }
-      ]
+      ],
+      "kind": "step"
     },
     {
       "id": "k-api",
@@ -35,7 +40,11 @@
           "line": 2,
           "text": "id(\"org.springframework.boot\")"
         }
-      ]
+      ],
+      "kind": "step",
+      "explain": {
+        "concept": "Takes orders and invoices, and keeps them in the \"orders\" table."
+      }
     },
     {
       "id": "k-next",
@@ -47,7 +56,8 @@
           "line": 2,
           "text": "\"name\": \"shop-next\""
         }
-      ]
+      ],
+      "kind": "step"
     },
     {
       "id": "k-stock",
@@ -59,7 +69,8 @@
           "line": 9,
           "text": "build: ./next"
         }
-      ]
+      ],
+      "kind": "step"
     },
     {
       "id": "k-nuxt",
@@ -71,7 +82,8 @@
           "line": 2,
           "text": "\"name\": \"shop-nuxt\""
         }
-      ]
+      ],
+      "kind": "step"
     },
     {
       "id": "k-db",
@@ -83,7 +95,8 @@
           "line": 15,
           "text": "image: postgres:16"
         }
-      ]
+      ],
+      "kind": "store"
     },
     {
       "id": "k-cache",
@@ -94,6 +107,23 @@
           "file": "docker-compose.yml",
           "line": 13,
           "text": "image: redis:7"
+        }
+      ],
+      "kind": "store"
+    },
+    {
+      "id": "shopper",
+      "area": "people",
+      "kind": "external",
+      "name": "Shopper",
+      "explain": {
+        "concept": "Someone who buys from the shop."
+      },
+      "evidence": [
+        {
+          "file": "web/src/components/OrderList.vue",
+          "line": 7,
+          "text": "fetch('/api/orders')"
         }
       ]
     }
@@ -250,6 +280,20 @@
           "file": "web/package.json",
           "line": 2,
           "text": "\"name\": \"shop-web\""
+        }
+      ]
+    },
+    {
+      "id": "shopper-web",
+      "from": "shopper",
+      "to": "k-web",
+      "kind": "then",
+      "label": "browses orders",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderList.vue",
+          "line": 7,
+          "text": "fetch('/api/orders')"
         }
       ]
     }

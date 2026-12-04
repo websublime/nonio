@@ -1,15 +1,18 @@
 //! The nonio command.
-//!   nonio mcp      run as an MCP server over stdio (the agent starts it; D29)
+//!   nonio mcp           run as an MCP server over stdio (the agent starts it; D29)
+//!   nonio export <map>  check a container map and print it as a C4 model (D36)
 //! Options: --repo <dir> (default: the host's project folder, else the current one unless it is the plugin's own)
 //!          --port <n> (default 4317)
+//!          --format structurizr|mermaid-c4 (export; default structurizr)
 //!
-//! nonio has only the MCP command: the maps are made by the agent's own model.
+//! Maps are made by the agent's own model, through the MCP server; the command line only exports them.
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use nonio_core::export::{export, ExportFormat};
 use nonio_server::channel::{Channel, ChannelOptions, PORT};
 use nonio_server::server::Viewer;
 use rmcp::ServiceExt;
@@ -27,13 +30,18 @@ fn viewer() -> Viewer {
 
 const HELP: &str = "nonio: interactive maps of how your code works, checked against the code.
 
-  nonio mcp        run as an MCP server over stdio (your agent starts it)
+  nonio mcp           run as an MCP server over stdio (your agent starts it)
+  nonio export <map>  check a container map and print it as a C4 model: Structurizr DSL,
+                      or Mermaid C4 with --format mermaid-c4. <map> is a map file, or the
+                      id of a map in .nonio/maps
 
-Options: --repo <dir>  --port <n>
+Options: --repo <dir>  --port <n>  --format structurizr|mermaid-c4
 Add it to your agent, for example:  claude mcp add --scope user nonio -- nonio mcp";
 
 struct Args {
     command: Option<String>,
+    target: Option<String>,
+    format: Option<String>,
     repo: Option<PathBuf>,
     port: u16,
     help: bool,
@@ -41,7 +49,7 @@ struct Args {
 }
 
 fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Args, String> {
-    let mut a = Args { command: None, repo: None, port: PORT, help: false, version: false };
+    let mut a = Args { command: None, target: None, format: None, repo: None, port: PORT, help: false, version: false };
     let mut it = argv.into_iter();
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -52,8 +60,10 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Args, String> {
                 let p = it.next().ok_or("--port needs a number")?;
                 a.port = p.parse().map_err(|_| format!("Not a port: {p}"))?;
             }
+            "--format" => a.format = Some(it.next().ok_or("--format needs structurizr or mermaid-c4")?),
             _ if x.starts_with('-') => return Err(format!("Unknown option {x}")),
             _ if a.command.is_none() => a.command = Some(x),
+            _ if a.command.as_deref() == Some("export") && a.target.is_none() => a.target = Some(x),
             _ => return Err(format!("Unexpected {x}")),
         }
     }
@@ -74,6 +84,7 @@ fn main() -> ExitCode {
     }
     match args.command.as_deref() {
         Some("mcp") if !args.help => run_mcp(args),
+        Some("export") if !args.help => run_export(args),
         Some(other) if !args.help => {
             eprintln!("Unknown command {other}.\n\n{HELP}");
             ExitCode::from(2)
@@ -87,6 +98,47 @@ fn main() -> ExitCode {
             println!("{HELP}");
             ExitCode::SUCCESS
         }
+    }
+}
+
+fn run_export(args: Args) -> ExitCode {
+    let fail = |e: String, code: u8| {
+        eprintln!("nonio export: {e}");
+        ExitCode::from(code)
+    };
+    let Some(target) = args.target else { return fail(format!("name the map to export.\n\n{HELP}"), 2) };
+    let format = match args.format.as_deref().map(ExportFormat::parse) {
+        None => ExportFormat::Structurizr,
+        Some(Some(f)) => f,
+        Some(None) => return fail("--format is structurizr or mermaid-c4".into(), 2),
+    };
+    let root = args.repo.or_else(|| std::env::current_dir().ok()).unwrap_or_else(|| PathBuf::from("."));
+    let path = PathBuf::from(&target);
+    let path = if path.is_file() { path } else { root.join(".nonio/maps").join(format!("{target}.json")) };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => return fail(format!("can't read {}: {e}", path.display()), 1),
+    };
+    let value: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => return fail(format!("{} is not JSON: {e}", path.display()), 1),
+    };
+    // A map saved by nonio keeps the map under `map`, beside what the server adds.
+    let value = if value.get("meta").is_some() { value.get("map").cloned().unwrap_or(value) } else { value };
+    let map = match nonio_core::parse_map(&value) {
+        Ok(m) => m,
+        Err(problems) => return fail(format!("{} is not a valid map:\n{}", path.display(), problems.join("\n")), 1),
+    };
+    let report = match nonio_server::maker::check_map(&map, &root) {
+        Ok(r) => r,
+        Err(e) => return fail(format!("the check failed: {e:?}"), 1),
+    };
+    match export(&map, &report, format) {
+        Ok(out) => {
+            print!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e.to_string(), 1),
     }
 }
 

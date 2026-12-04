@@ -1296,6 +1296,7 @@ checksum = "a5eb86a92577833b75522336f210c49d9ebd7dd55a44d80a92e68c668a75f27c"
 name = "nonio-cli"
 version = "0.1.6"
 dependencies = [
+ "nonio-core",
  "nonio-server",
  "rmcp",
  "rust-embed",
