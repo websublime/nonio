@@ -54,8 +54,8 @@ The tool list tells the profile too:
 
 | Profile | Tools |
 | --- | --- |
-| Claude Code | 8: `nonio_map`, `nonio_next`, `nonio_submit`, `nonio_fail`, `nonio_listen`, `nonio_screens`, `nonio_capture`, `nonio_open` |
-| Every other host | 9: the same without `nonio_listen`, plus `nonio_ask` and `nonio_more` |
+| Claude Code | 9: `nonio_map`, `nonio_next`, `nonio_submit`, `nonio_fail`, `nonio_listen`, `nonio_screens`, `nonio_capture`, `nonio_open`, `nonio_export` |
+| Every other host | 10: the same without `nonio_listen`, plus `nonio_ask` and `nonio_more` |
 
 ## B. Maps of how the code works
 
@@ -103,8 +103,15 @@ Note that each prints without errors, that only the confirmed arrows are in it, 
 (paste the DSL into Structurizr, the Mermaid text into mermaid.live). This step is the same in every host, because it
 runs outside it; run it once per release if time is short.
 
-Export from the map page and as an MCP tool is being added in phase 10 (step 5). When it ships, add here: the
-button on the containers map, and the tool in the tool list of section A with one ask that uses it.
+Then the same from the page and from the agent:
+
+- On the containers map, **Export C4**, then **Structurizr** and **Mermaid**: each downloads a file (`.dsl`,
+  `.mmd`) with exactly what `nonio export` printed.
+- Ask the agent "Export that map as Mermaid C4": it calls `nonio_export` with the map's id and `format:
+  "mermaid-c4"`, and gives back the same text.
+- The page draws the map in C4 notation: each box says what it is under its name (`[Container: Spring Boot]`,
+  `[Database: Postgres]`, `[Person]`), the database is a cylinder, each area is a dashed boundary, and an arrow
+  proven only by its lines is dotted. The key in the corner explains it.
 
 ## E. The viewer
 
@@ -184,4 +191,5 @@ rest is what CI simulates or what the host's docs say.
 | Spring Data tables (D36) | 10, 11 | unit tests in `nonio-scan/src/spring_data.rs`, `containers.rs` |
 | Containers level and view (D36) | 11 | `containers.rs`, `channel.rs` |
 | `nonio export` | D | `nonio-cli/tests/export.rs`, `hosts_test.rs` |
+| Export C4 button, `nonio_export`, C4 notation | D | `nonio-server/tests/export.rs`, `channel.rs`; `viewer/test/export.test.ts`; `nonio-core/tests/export.rs` |
 | Viewer | 12 to 25 | `viewer` tests (`npm test`), `nonio-server/tests/server.rs`, `fixes.rs`, `explainer.rs` |

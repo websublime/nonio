@@ -36,7 +36,7 @@ there. Installing nonio once (`npm i -g @websublime/nonio@<version>`) avoids `np
 |---|---|---|---|---|---|
 | Recognised by | client name `claude-code` | `codex-mcp-client` | `copilot-cli` | only with `NONIO_HOST=cursor` | the base protocol |
 | Ask on the map page | yes (`nonio_listen`) | no: ask in the chat | no: ask in the chat | no: ask in the chat | no: ask in the chat |
-| Tools | 8, with `nonio_listen` | 9, with `nonio_ask` and `nonio_more` | 9 | 9 | 9 |
+| Tools | 9, with `nonio_listen` | 10, with `nonio_ask` and `nonio_more` | 10 | 10 | 10 |
 | Where the project is | `CLAUDE_PROJECT_DIR`; `repo` is optional | the agent passes `repo` on every call | the agent passes `repo` | the agent passes `repo` | the agent passes `repo` |
 | How long a call waits | 90 s | 40 s | 40 s | 40 s | 40 s |
 | Long requests | in one result | in parts of 28 000 characters (`nonio_more`) | in parts | in parts | in parts |
