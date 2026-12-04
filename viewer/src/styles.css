@@ -582,3 +582,4 @@ body.resizing-bubble { cursor: nwse-resize; user-select: none; }
 .c4-key .change-key-title { display: flex; justify-content: space-between; align-items: center; }
 .c4-key-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .c4-key-close:hover { color: var(--ink); }
+.zoom-in { display: grid; gap: 6px; justify-items: start; margin: 2px 0 4px; }

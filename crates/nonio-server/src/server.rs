@@ -1141,7 +1141,13 @@ async fn api(
                 .filter(|p| valid_map_id(p))
                 .and_then(|p| inner.store.get(p))
                 .map(|s| ParentMap { map_id: s.meta.id, question: s.map.question });
-            let id = start_map(inner, str_of(&b, "question"), parent, Scope::Answer)?;
+            // Zooming in on a C4 map: the system's containers, or a container's components (an answer map).
+            let scope = match b.get("level").and_then(Value::as_str) {
+                Some("containers") => Scope::Containers,
+                Some("context") => Scope::Context,
+                _ => Scope::Answer,
+            };
+            let id = start_map(inner, str_of(&b, "question"), parent, scope)?;
             return Ok(json_response(StatusCode::ACCEPTED, &json!({ "id": id })));
         }
         _ => {}

@@ -292,3 +292,24 @@ async fn serves_a_capture_as_a_picture_with_the_token_in_the_url_and_nothing_els
     assert_eq!(raw(server.port, "GET", &format!("/api/maps?t={t}"), &[], None).await.status, 401);
     server.close().await;
 }
+
+#[tokio::test]
+async fn zooming_in_from_the_page_makes_a_map_at_the_level_asked_for() {
+    let dir = copy_care_app();
+    let agent = ScriptedAgent::new(vec![reply(care_map_json()), reply(care_map_json())]);
+    let server = start(dir.path(), agent.clone()).await;
+    let (status, _) = api(
+        &server,
+        "POST",
+        "/api/maps",
+        Some(json!({ "question": "What containers make up Care, and how do they talk to each other?", "level": "containers" })),
+    )
+    .await;
+    assert_eq!(status, 202);
+    wait_for(|| (agent.count() >= 1).then_some(())).await;
+    assert!(agent.call(0).prompt.contains("This map is a container diagram"));
+    // Without a level, the usual map.
+    api(&server, "POST", "/api/maps", Some(json!({ "question": "How does Care work inside?", "level": "nope" }))).await;
+    wait_for(|| (agent.count() >= 2).then_some(())).await;
+    assert!(!agent.call(1).prompt.contains("container diagram"));
+}

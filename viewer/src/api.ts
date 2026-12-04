@@ -72,7 +72,8 @@ export const api = {
   list: () => call<{ repo: string; maps: MapMeta[]; making: { id: string; question: string }[]; agent?: PageAgent }>('GET', '/api/maps'),
   get: (id: string) => call<MapPayload>('GET', `/api/maps/${encodeURIComponent(id)}`),
   /** `parent`: the map whose question this new map grew out of. */
-  make: (question: string, parent?: string) => call<{ id: string }>('POST', '/api/maps', { question, parent }),
+  /** `level`: a C4 map, for zooming in on a system (its containers). */
+  make: (question: string, parent?: string, level?: 'containers' | 'context') => call<{ id: string }>('POST', '/api/maps', { question, parent, level }),
   /** Their choice for a question about a different part of the app: a new map, or an answer in words. */
   offer: (id: string, answerId: string, choice: 'map' | 'words') =>
     call<{ id?: string; ok: true }>('POST', `/api/maps/${encodeURIComponent(id)}/answers/${encodeURIComponent(answerId)}/offer`, { choice }),
