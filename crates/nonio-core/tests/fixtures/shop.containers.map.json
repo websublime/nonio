@@ -14,6 +14,10 @@
     {
       "id": "people",
       "label": "People"
+    },
+    {
+      "id": "outside",
+      "label": "Outside systems"
     }
   ],
   "nodes": [
@@ -137,6 +141,58 @@
           "file": "nuxt/nuxt.config.ts",
           "line": 1,
           "text": "export default defineNuxtConfig"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "area": "outside",
+      "kind": "external",
+      "name": "Stripe (payments API)",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 9,
+          "text": "\"https://api.stripe.com/v1/charges\""
+        }
+      ]
+    },
+    {
+      "id": "resend",
+      "area": "outside",
+      "kind": "external",
+      "name": "Resend (email)",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 1,
+          "text": "from 'resend'"
+        }
+      ]
+    },
+    {
+      "id": "disk",
+      "area": "outside",
+      "kind": "external",
+      "name": "Disk",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 2,
+          "text": "from 'fs'"
+        }
+      ]
+    },
+    {
+      "id": "stock-host",
+      "area": "outside",
+      "kind": "external",
+      "name": "Stock by name",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 13,
+          "text": "\"http://stock/api/restock\""
         }
       ]
     }
@@ -316,6 +372,76 @@
       "to": "k-config",
       "kind": "request",
       "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
+    },
+    {
+      "id": "api-stripe",
+      "from": "k-api",
+      "to": "stripe",
+      "kind": "request",
+      "label": "HTTPS",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 9,
+          "text": "\"https://api.stripe.com/v1/charges\""
+        }
+      ]
+    },
+    {
+      "id": "next-resend",
+      "from": "k-next",
+      "to": "resend",
+      "kind": "imports",
+      "label": "SDK",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 1,
+          "text": "from 'resend'"
+        }
+      ]
+    },
+    {
+      "id": "next-disk",
+      "from": "k-next",
+      "to": "disk",
+      "kind": "imports",
+      "label": "fs",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 2,
+          "text": "from 'fs'"
+        }
+      ]
+    },
+    {
+      "id": "api-stock-host",
+      "from": "k-api",
+      "to": "stock-host",
+      "kind": "request",
+      "label": "HTTP",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 13,
+          "text": "\"http://stock/api/restock\""
+        }
+      ]
+    },
+    {
+      "id": "web-stripe",
+      "from": "k-web",
+      "to": "stripe",
+      "kind": "request",
+      "label": "HTTPS",
       "evidence": [
         {
           "file": "web/package.json",

@@ -84,3 +84,34 @@ fn an_arrow_from_a_container_to_a_box_that_is_not_one_says_so() {
         r.edges["web-config"].reasons
     );
 }
+
+#[test]
+fn an_arrow_to_an_outside_system_is_a_fact_at_a_request_to_its_host_or_the_import_of_its_sdk() {
+    let r = report();
+    // backend/…/PaymentClient.java: restClient.post().uri("https://api.stripe.com/v1/charges").
+    assert_eq!(status(&r, "api-stripe"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["api-stripe"].reasons);
+    // next/lib/mail.ts: import { Resend } from 'resend'.
+    assert_eq!(
+        status(&r, "next-resend"),
+        (Status::Confirmed, Some(Proof::Fact)),
+        "{:?}",
+        r.edges["next-resend"].reasons
+    );
+    // Node's own `fs` is no outside system.
+    assert_eq!(r.edges["next-disk"].status, Status::Unconfirmed);
+    assert!(r.edges["next-disk"].reasons[0].contains("Node's own modules"), "{:?}", r.edges["next-disk"].reasons);
+    // `stock` is one of the repo's own compose services, not an outside host.
+    assert_eq!(r.edges["api-stock-host"].status, Status::Unconfirmed);
+    assert!(
+        r.edges["api-stock-host"].reasons[0].contains("outside the repo"),
+        "{:?}",
+        r.edges["api-stock-host"].reasons
+    );
+    // The Stripe call is in the backend's code, not the web app's.
+    assert_eq!(r.edges["web-stripe"].status, Status::Unconfirmed);
+    assert!(
+        r.edges["web-stripe"].reasons[0].contains("isn't in the code of web"),
+        "{:?}",
+        r.edges["web-stripe"].reasons
+    );
+}

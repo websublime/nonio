@@ -3,6 +3,18 @@ workspace "Which screens call which API handlers?" "Exported by nonio from a che
         shopper = person "Shopper" "Someone who buys from the shop." {
             tags "nonio:text"
         }
+        stripe = softwareSystem "Stripe" "" {
+            tags "External" "nonio:text"
+        }
+        resend = softwareSystem "Resend" "" {
+            tags "External" "nonio:text"
+        }
+        disk = softwareSystem "Disk" "" {
+            tags "External" "nonio:text"
+        }
+        stock_host = softwareSystem "Stock by name" "" {
+            tags "External" "nonio:text"
+        }
         system_apps = softwareSystem "Applications" {
             k_web = container "Web app" "" "Vue" {
                 tags "nonio:text"
@@ -48,6 +60,12 @@ workspace "Which screens call which API handlers?" "Exported by nonio from a che
         }
         shopper -> k_web "browses orders" {
             tags "nonio:text"
+        }
+        k_api -> stripe "HTTPS" {
+            tags "nonio:fact"
+        }
+        k_next -> resend "SDK" {
+            tags "nonio:fact"
         }
     }
     views {
