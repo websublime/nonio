@@ -1,6 +1,10 @@
 C4Container
     title Which screens call which API handlers?
     Person(shopper, "Shopper", "Someone who buys from the shop. (text)")
+    System_Ext(stripe, "Stripe", "text")
+    System_Ext(resend, "Resend", "text")
+    System_Ext(disk, "Disk", "text")
+    System_Ext(stock_host, "Stock by name", "text")
     System_Boundary(system_apps, "Applications") {
         Container(k_web, "Web app", "Vue", "text")
         Container(k_api, "API", "Spring Boot", "Takes orders and invoices, and keeps them in the 'orders' table. (text)")
@@ -19,3 +23,5 @@ C4Container
     Rel(k_next, k_db, "SQL", "fact")
     Rel(k_api, k_db, "SQL", "fact")
     Rel(shopper, k_web, "browses orders", "text")
+    Rel(k_api, stripe, "HTTPS", "fact")
+    Rel(k_next, resend, "SDK", "fact")

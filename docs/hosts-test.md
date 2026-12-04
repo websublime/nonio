@@ -89,23 +89,29 @@ one marked unconfirmed here and shown confirmed is a wrong map, the number that 
 
 | # | Ask | What a good map has |
 | --- | --- | --- |
-| 11 | "How is the shop put together: which apps, services and databases are there, and how do they talk?" | `level: "containers"` in the `nonio_map` call; the page shows the containers view. Confirmed from facts: web → API, Next (stock) → API, API → Postgres (`SPRING_DATASOURCE_URL` names `db`, Spring Data writes `orders`), stock → Postgres (`DATABASE_URL`, `stock.ts` writes `stock`). Not confirmed if drawn: web → Postgres, anything → Redis (nothing names `cache`), web → Nuxt (`/api/orders/{id}` matches routes in two containers), Postgres → anything. A connection a framework makes (not a request in the code) is drawn as `then`, not `request` |
+| 11 | "How is the shop put together: which apps, services and databases are there, and how do they talk?" | `level: "containers"` in the `nonio_map` call; the page shows the containers view. Confirmed from facts: web → API, Next (stock) → API, API → Postgres (`SPRING_DATASOURCE_URL` names `db`, Spring Data writes `orders`), stock → Postgres (`DATABASE_URL`, `stock.ts` writes `stock`). Not confirmed if drawn: web → Postgres, anything → Redis (nothing names `cache`), web → Nuxt (`/api/orders/{id}` matches routes in two containers), Postgres → anything. Outside systems: API → Stripe (`PaymentClient` posts to `api.stripe.com`) and Next (stock) → Resend (`mail.ts` imports `resend`) are confirmed; web → Stripe (the call is in the backend), API → `stock` as an outside host (it is a compose service of the repo) and anything → disk through Node's `fs` are not. A connection a framework makes (not a request in the code) is drawn as `then`, not `request` |
 
-On the page, the containers map is drawn in C4 notation: each box says its C4 type and technology under the name,
-the databases are cylinders, the areas with containers are dashed software-system boundaries, an arrow proven only
-by its cited lines is dotted, and **C4 key** opens the key. The shopper (an outside box that cites only screens) is a
-person.
+Then, in a terminal in `~/nonio-shop` (or in the repo folder that the host's maps went to, see "Where the map was
+saved"), export that map with the id `nonio_open` lists or the one in the page's link:
 
-Then export the same map three ways, and note for each that it works, that only the confirmed arrows are in it, and
-that it opens in its tool (paste the DSL into Structurizr, the Mermaid text into mermaid.live):
+```sh
+nonio export <map-id>                        # Structurizr DSL
+nonio export <map-id> --format mermaid-c4    # Mermaid C4
+```
 
-| # | Way | Do | Expected |
-| --- | --- | --- | --- |
-| 11a | The page | **Export C4**, then **Structurizr** and again **Mermaid** | A `.dsl` and a `.mmd` file downloaded. The button is only on container maps |
-| 11b | The chat | Ask "Export that map as Mermaid C4" | The agent calls `nonio_export` with the map's id and `format: "mermaid-c4"` and gives the text as it is. Hosts that start nonio in the plugin's folder pass `repo` too |
-| 11c | The terminal | In `~/nonio-shop` (or the repo the host's maps went to, see "Where the map was saved"): `nonio export <map-id>` and `nonio export <map-id> --format mermaid-c4` | The same text as 11a, printed. The id is the one `nonio_open` lists or the one in the page's link |
+Note that each prints without errors, that only the confirmed arrows are in it, and that each opens in its tool
+(paste the DSL into Structurizr, the Mermaid text into mermaid.live). This step is the same in every host, because it
+runs outside it; run it once per release if time is short.
 
-11c runs outside the host, so it is the same everywhere: run it once per release if time is short.
+Then the same from the page and from the agent:
+
+- On the containers map, **Export C4**, then **Structurizr** and **Mermaid**: each downloads a file (`.dsl`,
+  `.mmd`) with exactly what `nonio export` printed.
+- Ask the agent "Export that map as Mermaid C4": it calls `nonio_export` with the map's id and `format:
+  "mermaid-c4"`, and gives back the same text.
+- The page draws the map in C4 notation: each box says what it is under its name (`[Container: Spring Boot]`,
+  `[Database: Postgres]`, `[Person]`), the database is a cylinder, each area is a dashed boundary, and an arrow
+  proven only by its lines is dotted. The key in the corner explains it.
 
 ## E. The viewer
 
@@ -178,12 +184,12 @@ rest is what CI simulates or what the host's docs say.
 | `nonio_listen` | 14, 22, Claude Code | `channel.rs` (Claude Code), `stop.rs` |
 | `nonio_screens`, `nonio_capture` | 20 | `nonio-server/tests/screens.rs` |
 | `nonio_open` | 23 | `channel.rs` |
-| `nonio_export` | 11b | `nonio-server/tests/export.rs`, `channel.rs` |
 | Maps: how it works, changes, journey, proposal, absence | 1 to 5 | `nonio-core/tests/check.rs`, `changes.rs`, `proposals.rs` |
 | Inventory (D33) | 6 | `channel.rs` |
 | Requests: routes, clients, wrappers | 1, 5, 9 | `routes.rs` |
 | Gateway, Java HTTP clients, base in a variable, host, method (D37) | 7 to 9 | `routes.rs` |
 | Spring Data tables (D36) | 10, 11 | unit tests in `nonio-scan/src/spring_data.rs`, `containers.rs` |
-| Containers level and view in C4 notation (D36) | 11 | `containers.rs`, `channel.rs`, `viewer` tests |
-| Export: page button and `nonio export` | 11a, 11c | `nonio-core/tests/export.rs`, `nonio-cli/tests/export.rs`, `hosts_test.rs` |
+| Containers level and view (D36) | 11 | `containers.rs`, `channel.rs` |
+| `nonio export` | D | `nonio-cli/tests/export.rs`, `hosts_test.rs` |
+| Export C4 button, `nonio_export`, C4 notation | D | `nonio-server/tests/export.rs`, `channel.rs`; `viewer/test/export.test.ts`; `nonio-core/tests/export.rs` |
 | Viewer | 12 to 25 | `viewer` tests (`npm test`), `nonio-server/tests/server.rs`, `fixes.rs`, `explainer.rs` |

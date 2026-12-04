@@ -146,4 +146,5 @@ fn a_container_map_s_prompt_is_the_answer_prompt_with_the_container_rules_added(
     assert!(containers.contains(r#"Set `"view": "containers"`"#));
     // What the framework does on its own is `then`: no code shows it.
     assert!(containers.contains("registering with a service registry"));
+    assert!(containers.contains("`imports` when it cites the SDK's import"));
 }
