@@ -11,9 +11,9 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use nonio_facts::{
-    client_sites, find_fetch_sites, gateway_target, is_loopback, match_route, matches_any, settle_calls, site_route,
-    squash, unique_route, wrapper_called, CallFact, EntryKind, Extractor, FetchSite, FileFacts, RepoView, RouteFact,
-    SourceFile, SpringConfig, SymbolFact, Through,
+    client_sites, compose_service_at, find_fetch_sites, gateway_target, is_loopback, match_route, matches_any,
+    service_links, settle_calls, site_route, squash, unique_route, wrapper_called, CallFact, EntryKind, Extractor,
+    FetchSite, FileFacts, RepoView, RouteFact, SourceFile, SpringConfig, SymbolFact, Through,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -229,6 +229,10 @@ pub struct Facts<'a> {
     cache: RefCell<HashMap<String, Option<Rc<FileFacts>>>>,
     routes: std::cell::OnceCell<Rc<[RouteFact]>>,
     apps: std::cell::OnceCell<Rc<[App]>>,
+    sites: RefCell<HashMap<String, Rc<[FetchSite]>>>,
+    /// The code files of each container folder of the map being checked (one map per check).
+    held: RefCell<HashMap<String, Rc<[String]>>>,
+    boxes: std::cell::OnceCell<Rc<[Container]>>,
 }
 
 /// A Spring Boot application of the repo: the folder of its build file and what its configuration says.
@@ -249,6 +253,9 @@ impl<'a> Facts<'a> {
             cache: RefCell::default(),
             routes: Default::default(),
             apps: Default::default(),
+            sites: RefCell::default(),
+            held: RefCell::default(),
+            boxes: Default::default(),
         }
     }
 
@@ -870,6 +877,20 @@ fn check_edge_now(e: &MapEdge, by_id: &HashMap<&str, &MapNode>, side: &Side<'_>,
         return result(evidence, reasons, Proof::Fact);
     }
 
+    if e.kind == EdgeKind::Request {
+        let boxes = side
+            .facts
+            .boxes
+            .get_or_init(|| by_id.values().filter_map(|n| container_of(n, side, window)).collect())
+            .clone();
+        if let (Some(a), Some(b)) = (container_of(from, side, window), container_of(to, side, window)) {
+            if let Err(why) = container_request(side, &a, &b, &boxes) {
+                reasons.push(why);
+            }
+            return result(evidence, reasons, Proof::Fact);
+        }
+    }
+
     let file_or_cited =
         |n: &MapNode| -> String { n.symbol.as_deref().map(file_of).unwrap_or_else(|| &n.evidence[0].file).to_string() };
     let from_file = file_or_cited(from);
@@ -972,8 +993,31 @@ fn requests_route(
     routes: &[nonio_facts::RouteFact],
     handler: Option<&str>,
 ) -> bool {
+    file_sites(side, file).iter().any(|site| {
+        if symbol.is_some_and(|s| !within(&site.from, s)) {
+            return false;
+        }
+        site_target(side, site, routes).is_some_and(|(route, _)| match handler {
+            Some(h) => route.handler.as_deref() == Some(h),
+            None => true,
+        })
+    })
+}
+
+/// The fetch sites of `file` that hold by the facts: direct calls, calls on a client or through a wrapper it
+/// imports, and wrapper calls only when the call facts show them ([`wrapper_called`]).
+fn file_sites(side: &Side<'_>, file: &str) -> Rc<[FetchSite]> {
+    if let Some(hit) = side.facts.sites.borrow().get(file) {
+        return hit.clone();
+    }
+    let sites: Rc<[FetchSite]> = read_sites(side, file).into();
+    side.facts.sites.borrow_mut().insert(file.to_string(), sites.clone());
+    sites
+}
+
+fn read_sites(side: &Side<'_>, file: &str) -> Vec<FetchSite> {
     let Some(facts) = side.facts.get(file) else {
-        return false;
+        return Vec::new();
     };
     let neighbours: Vec<String> = std::iter::once(file.to_string())
         .chain(facts.imports.iter().filter(|i| !i.to.starts_with("vendor:")).map(|i| i.to.clone()))
@@ -993,25 +1037,151 @@ fn requests_route(
     sites.extend(client_sites(&facts, client));
     let others: Vec<&str> = neighbours.iter().skip(1).map(String::as_str).collect();
     let calls = side.facts.calls(file, &others);
-    sites.iter().any(|site| {
-        if site.file != file || symbol.is_some_and(|s| !within(&site.from, s)) || !wrapper_called(site, &calls) {
-            return false;
+    sites.into_iter().filter(|site| site.file == file && wrapper_called(site, &calls)).collect()
+}
+
+/// The route of `routes` a site reaches, and whether it got there by its path alone (no base variable, gateway or
+/// host decided it): only then can a route of another container with the same path make it ambiguous (D36).
+fn site_target(side: &Side<'_>, site: &FetchSite, routes: &[RouteFact]) -> Option<(RouteFact, bool)> {
+    let some = |r: Option<RouteFact>| r.filter(|r| routes.contains(r)).map(|r| (r, false));
+    // A site behind a base that isn't literal text counts only when one route of the whole repo matches (D37).
+    if site.loose {
+        some(unique_route(site, &side.facts.all_routes()).cloned())
+    } else if let Some(through) = through_gateway(side, site) {
+        some(through)
+    } else if let Some(named) = by_host(side, site) {
+        some(named)
+    } else {
+        site_route(site, routes).map(|(r, _)| (r.clone(), true))
+    }
+}
+
+/// Files that make the folder they are in a container when a box cites them (D36).
+const MANIFESTS: [&str; 6] =
+    ["package.json", "build.gradle", "build.gradle.kts", "pom.xml", "pyproject.toml", "Dockerfile"];
+
+/// What a box of a Containers map stands for (D36): a box with no symbol whose first line is in a manifest (the
+/// manifest's folder) or in a service of a compose file (the service, and its `build` folder when it has one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Container {
+    /// The code of the container: every file under this folder (`""` is the repo root) that no deeper container of
+    /// the map holds. `None` for a service that only runs an image.
+    folder: Option<String>,
+    /// The compose file and the service's name, when the box cites a service.
+    service: Option<(String, String)>,
+}
+
+fn container_of(n: &MapNode, side: &Side<'_>, window: usize) -> Option<Container> {
+    let e = n.evidence.first().filter(|_| n.symbol.is_none())?;
+    let (dir, name) = e.file.rsplit_once('/').unwrap_or(("", e.file.as_str()));
+    if MANIFESTS.contains(&name) {
+        return Some(Container { folder: Some(dir.to_string()), service: None });
+    }
+    let facts = side.facts.get(&e.file)?;
+    if facts.services.is_empty() {
+        return None;
+    }
+    let line = check_evidence(side.repo, e, window).found_at.unwrap_or(e.line);
+    let service = compose_service_at(&side.repo.text(&e.file)?, line)?;
+    let s = facts.services.iter().find(|s| s.name == service)?;
+    Some(Container { folder: s.build.clone(), service: Some((e.file.clone(), service)) })
+}
+
+/// The code files that belong to the container at `folder` (see [`owner`]), read once per check.
+fn held_files(side: &Side<'_>, folder: &str, boxes: &[Container]) -> Rc<[String]> {
+    if let Some(hit) = side.facts.held.borrow().get(folder) {
+        return hit.clone();
+    }
+    let files: Rc<[String]> = side
+        .repo
+        .list()
+        .iter()
+        .filter(|p| ROUTE_FILES.iter().any(|ext| p.ends_with(ext)) && !is_secret_path(p))
+        .filter(|p| owner(p, boxes) == Some(folder))
+        .cloned()
+        .collect();
+    side.facts.held.borrow_mut().insert(folder.to_string(), files.clone());
+    files
+}
+
+/// The folder of the deepest container of `boxes` that holds `file`.
+fn owner<'c>(file: &str, boxes: &'c [Container]) -> Option<&'c str> {
+    boxes.iter().filter_map(|c| c.folder.as_deref()).filter(|f| in_folder(file, f)).max_by_key(|f| f.len())
+}
+
+/// A `request` arrow between two containers (D36). To an application: a fetch site in the code of `a` reaches a
+/// route in the code of `b` by the rules of D30, D31 and D37, and when the path alone decided it, no route outside `b`
+/// matches it too. To a service that only runs an image (a database): `a` reads or writes a table, and a URL in its
+/// compose environment or datasource names that service (D37 rule 3).
+fn container_request(side: &Side<'_>, a: &Container, b: &Container, boxes: &[Container]) -> Result<(), String> {
+    let Some(from) = a.folder.as_deref() else {
+        return Err("a service that only runs an image makes no requests the code shows".into());
+    };
+    let name = |f: &str| if f.is_empty() { "the repo root".to_string() } else { f.to_string() };
+    let files = held_files(side, from, boxes);
+    let Some(to) = b.folder.as_deref() else { return to_service(side, a, b, from, &files) };
+    let all = side.facts.all_routes();
+    let in_b = |file: &str| owner(file, boxes) == Some(to);
+    let mut ambiguous = false;
+    for file in files.iter() {
+        for site in file_sites(side, file).iter() {
+            let Some((route, by_path)) = site_target(side, site, &all) else { continue };
+            if by_path {
+                // Every route the path fits, not only the best one: two containers with the route make it ambiguous.
+                let fits = |r: &&RouteFact| {
+                    match_route(&site.method, &site.url, site.exact, std::slice::from_ref(*r)).is_some()
+                };
+                let (inside, outside): (Vec<&RouteFact>, Vec<&RouteFact>) =
+                    all.iter().filter(fits).partition(|r| in_b(&r.file));
+                if inside.is_empty() {
+                    continue;
+                }
+                if !outside.is_empty() {
+                    ambiguous = true;
+                    continue;
+                }
+            } else if !in_b(&route.file) {
+                continue;
+            }
+            return Ok(());
         }
-        // A site behind a base that isn't literal text counts only when one route of the whole repo matches (D37).
-        let route = if site.loose {
-            unique_route(site, &side.facts.all_routes()).filter(|r| routes.contains(r)).cloned()
-        } else if let Some(through) = through_gateway(side, site) {
-            through.filter(|r| routes.contains(r))
-        } else if let Some(named) = by_host(side, site) {
-            named.filter(|r| routes.contains(r))
-        } else {
-            site_route(site, routes).map(|(r, _)| r.clone())
-        };
-        route.is_some_and(|route| match handler {
-            Some(h) => route.handler.as_deref() == Some(h),
-            None => true,
-        })
+    }
+    Err(if ambiguous {
+        format!("the requests from {} that match a route in {} also match a route outside it", name(from), name(to))
+    } else {
+        format!("no request from the code in {} matches a route in {}", name(from), name(to))
     })
+}
+
+fn to_service(side: &Side<'_>, a: &Container, b: &Container, from: &str, files: &[String]) -> Result<(), String> {
+    let Some((compose, target)) = &b.service else { return Err("the target is not a compose service".into()) };
+    let services = side.facts.get(compose).map(|f| f.services.clone()).unwrap_or_default();
+    let source = match &a.service {
+        Some((c, s)) if c == compose => Some(s.clone()),
+        _ => {
+            let mut built = services.iter().filter(|s| s.build.as_deref() == Some(from));
+            match (built.next(), built.next()) {
+                (Some(s), None) => Some(s.name.clone()),
+                _ => None,
+            }
+        }
+    };
+    let Some(source) = source else {
+        return Err(format!(
+            "no single service of {compose} is built from {}",
+            if from.is_empty() { "the repo root" } else { from }
+        ));
+    };
+    let apps: Vec<(String, SpringConfig)> =
+        side.facts.apps().iter().map(|a| (a.folder.clone(), a.config.clone())).collect();
+    if !service_links(&services, &apps).iter().any(|l| l.from == source && &l.to == target) {
+        return Err(format!("no URL of service {source} names service {target}"));
+    }
+    let tables = files.iter().filter_map(|f| side.facts.get(f)).any(|f| !f.writes.is_empty() || !f.reads.is_empty());
+    if !tables {
+        return Err(format!("the code of service {source} reads or writes no table the facts show"));
+    }
+    Ok(())
 }
 
 fn check_absence(a: &MapAbsence, repo: &dyn Reader, files: &[String]) -> AbsenceCheck {

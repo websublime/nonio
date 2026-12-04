@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "question": "Which screens call which API handlers?",
+  "title": "Shop containers",
+  "areas": [
+    {
+      "id": "apps",
+      "label": "Applications"
+    },
+    {
+      "id": "data",
+      "label": "Data"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "k-web",
+      "area": "apps",
+      "name": "Web app (Vue)",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
+    },
+    {
+      "id": "k-api",
+      "area": "apps",
+      "name": "API (Spring Boot)",
+      "evidence": [
+        {
+          "file": "backend/build.gradle.kts",
+          "line": 2,
+          "text": "id(\"org.springframework.boot\")"
+        }
+      ]
+    },
+    {
+      "id": "k-next",
+      "area": "apps",
+      "name": "Stock (Next.js)",
+      "evidence": [
+        {
+          "file": "next/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-next\""
+        }
+      ]
+    },
+    {
+      "id": "k-stock",
+      "area": "apps",
+      "name": "Stock service",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 9,
+          "text": "build: ./next"
+        }
+      ]
+    },
+    {
+      "id": "k-nuxt",
+      "area": "apps",
+      "name": "Cart (Nuxt)",
+      "evidence": [
+        {
+          "file": "nuxt/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-nuxt\""
+        }
+      ]
+    },
+    {
+      "id": "k-db",
+      "area": "data",
+      "name": "Database (Postgres)",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 15,
+          "text": "image: postgres:16"
+        }
+      ]
+    },
+    {
+      "id": "k-cache",
+      "area": "data",
+      "name": "Cache (Redis)",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 13,
+          "text": "image: redis:7"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "web-api",
+      "from": "k-web",
+      "to": "k-api",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
+    },
+    {
+      "id": "next-api",
+      "from": "k-next",
+      "to": "k-api",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "next/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-next\""
+        }
+      ]
+    },
+    {
+      "id": "api-web",
+      "from": "k-api",
+      "to": "k-web",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "backend/build.gradle.kts",
+          "line": 2,
+          "text": "id(\"org.springframework.boot\")"
+        }
+      ]
+    },
+    {
+      "id": "web-next",
+      "from": "k-web",
+      "to": "k-next",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
+    },
+    {
+      "id": "stock-db",
+      "from": "k-stock",
+      "to": "k-db",
+      "kind": "request",
+      "label": "SQL",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 9,
+          "text": "build: ./next"
+        }
+      ]
+    },
+    {
+      "id": "next-db",
+      "from": "k-next",
+      "to": "k-db",
+      "kind": "request",
+      "label": "SQL",
+      "evidence": [
+        {
+          "file": "next/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-next\""
+        }
+      ]
+    },
+    {
+      "id": "api-db",
+      "from": "k-api",
+      "to": "k-db",
+      "kind": "request",
+      "label": "SQL",
+      "evidence": [
+        {
+          "file": "backend/build.gradle.kts",
+          "line": 2,
+          "text": "id(\"org.springframework.boot\")"
+        }
+      ]
+    },
+    {
+      "id": "stock-cache",
+      "from": "k-stock",
+      "to": "k-cache",
+      "kind": "request",
+      "label": "SQL",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 9,
+          "text": "build: ./next"
+        }
+      ]
+    },
+    {
+      "id": "db-api",
+      "from": "k-db",
+      "to": "k-api",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 15,
+          "text": "image: postgres:16"
+        }
+      ]
+    },
+    {
+      "id": "web-nuxt",
+      "from": "k-web",
+      "to": "k-nuxt",
+      "kind": "request",
+      "label": "JSON/HTTP",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
+    }
+  ],
+  "absences": [],
+  "tour": []
+}
