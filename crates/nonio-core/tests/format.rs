@@ -205,3 +205,12 @@ fn roots_take_one_root_with_a_proper_id_for_now() {
     assert!(with(json!([{ "id": "has space" }])).is_err());
     assert!(with(json!([{ "commit": "x" }])).is_err());
 }
+
+#[test]
+fn a_container_map_is_the_same_format_with_a_view() {
+    let mut v = json("shop.containers.map.json");
+    v["view"] = serde_json::json!("containers");
+    assert_eq!(load(&v).view, Some(View::Containers));
+    v["view"] = serde_json::json!("components");
+    assert!(nonio_core::format::parse_map(&v).is_err());
+}

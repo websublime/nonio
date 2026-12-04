@@ -131,10 +131,41 @@ pub enum Scope {
     Answer,
     /// Every one of the things the person asked to see (every table, every route), each its own box.
     Inventory,
+    /// The containers of the system (C4 Containers, D36): the apps and data stores that run on their own, and how
+    /// they talk.
+    Containers,
 }
+
+/// The most containers a container map is asked for.
+pub const CONTAINERS_MAX_NODES: usize = 20;
+
+pub const CONTAINER_RULES: &[&str] = &[
+    r#"## This map is a container diagram (the Containers level of the C4 model)"#,
+    r#"- Set `"view": "containers"`. Each box is one container: something that runs on its own and is built or deployed separately (a web app, an API, a worker, a database, a cache, a queue). Not functions, classes or files."#,
+    r#"- Cite an app at a line of the manifest in its folder: `package.json`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `pyproject.toml` or `Dockerfile` (the line with its name works). Cite a container that only runs an image (a database, a cache) at its `image:` line in the compose file; an app that compose builds may be cited at its service there too. Leave `symbol` out: the checker reads the box as all the code in that folder or service."#,
+    r#"- Box `name`: what it is and its technology ("API (Spring Boot)", "Web app (React)", "Database (MySQL)"). `kind`: step for an app, store for a database, cache or queue, external for a person or an outside system."#,
+    r#"- Draw how the running containers talk: arrow `kind` `request` from an app to the app whose routes it calls, and from an app to the database or cache it uses. The checker confirms each one from the requests, routes, configuration and table access in the code, so draw only what is literally there. Arrow `label`: what goes over it and how ("JSON/HTTPS", "SQL/JDBC")."#,
+    r#"- A person who uses the system is an external box cited at the entry where they act (the login page, the first screen); an outside system (a payment provider, an email service) is an external box cited where the code calls it. Arrows to and from these are `then`."#,
+    r#"- Areas are the boundaries: one for the system this repo builds, one for the people and outside systems around it."#,
+    r#"- Not arrows: `depends_on`, start order, build steps, shared libraries. Not boxes: a folder with no manifest, a library the apps import."#,
+];
 
 /// The most boxes an inventory is asked for. Past it the map stops being readable; split it by area instead.
 pub const INVENTORY_MAX_NODES: usize = 40;
+
+/// The lines of `MAP_RULES` a container map replaces, each with what it says instead.
+fn containers_rule(rule: &str) -> Option<String> {
+    let line = if rule.starts_with("- It follows what happens") {
+        "- It shows the containers the system is made of and how they talk to each other, as someone deploying or running it would draw them (see the container rules below).".to_string()
+    } else if rule.starts_with("- Aim for 6–8 boxes") {
+        format!("- One box per container, up to {CONTAINERS_MAX_NODES}. A container map is complete when every app and data store the question covers has its box.")
+    } else if rule.starts_with("- Before returning, go through the boxes") {
+        "- Before returning, check that every box is a container (or a person or outside system), and that every arrow is a way two running containers talk.".to_string()
+    } else {
+        return None;
+    };
+    Some(line)
+}
 
 /// The lines of `MAP_RULES` an inventory replaces, each with what it says instead.
 fn inventory_rule(rule: &str) -> Option<String> {
@@ -177,6 +208,10 @@ pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> Strin
     ] {
         if scope == Scope::Inventory && std::ptr::eq(rules, MAP_RULES) {
             out.extend(rules.iter().map(|r| inventory_rule(r).unwrap_or_else(|| r.to_string())));
+        } else if scope == Scope::Containers && std::ptr::eq(rules, MAP_RULES) {
+            out.extend(rules.iter().map(|r| containers_rule(r).unwrap_or_else(|| r.to_string())));
+            out.push(String::new());
+            push_rules(&mut out, CONTAINER_RULES);
         } else {
             push_rules(&mut out, rules);
         }

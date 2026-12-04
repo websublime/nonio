@@ -127,3 +127,21 @@ fn an_inventory_s_prompt_is_the_answer_prompt_with_only_the_size_rules_changed()
     assert!(changed[1].1.contains(&format!("up to {INVENTORY_MAX_NODES} boxes")));
     assert!(!inventory.contains("12 is a hard ceiling"));
 }
+
+#[test]
+fn a_container_map_s_prompt_is_the_answer_prompt_with_the_container_rules_added() {
+    let (q, hints) = ("How is the shop put together?", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
+    let answer = maker_prompt_for(q, hints, Scope::Answer);
+    let containers = maker_prompt_for(q, hints, Scope::Containers);
+    // The answer's lines, with three of the map rules changed, then the container rules after the map rules.
+    let block = CONTAINER_RULES.join("\n");
+    assert!(containers.contains(&format!("\n\n{block}\n\n")), "{containers}");
+    let without = containers.replace(&format!("{block}\n\n"), "");
+    let (a, c): (Vec<&str>, Vec<&str>) = (answer.lines().collect(), without.lines().collect());
+    assert_eq!(a.len(), c.len());
+    let changed: Vec<(&str, &str)> = a.iter().zip(&c).filter(|(x, y)| x != y).map(|(x, y)| (*x, *y)).collect();
+    let was: Vec<String> = changed.iter().map(|c| c.0.chars().take(20).collect()).collect();
+    assert_eq!(was, ["- It follows what ha", "- Aim for 6–8 boxes ", "- Before returning, "]);
+    assert!(changed[1].1.contains(&format!("up to {CONTAINERS_MAX_NODES}")));
+    assert!(containers.contains(r#"Set `"view": "containers"`"#));
+}
