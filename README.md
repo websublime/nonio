@@ -72,7 +72,7 @@ The repo is a marketplace for each host that installs plugins from git:
 | GitHub Copilot CLI | `plugin.json`, `mcp.json` | `copilot plugin marketplace add websublime/nonio`, then `copilot plugin install nonio@nonio`. |
 | VS Code (Copilot) | `plugin.json`, `mcp.json` | Add `websublime/nonio` to the `chat.plugins.marketplaces` setting and install nonio from it. |
 
-[`docs/hosts-test.md`](docs/hosts-test.md) is the check to run in each host before a release.
+[`docs/hosts-test.md`](docs/hosts-test.md) is the check to run in each host before a release: every MCP tool, both map levels, the checker's rules, `nonio export` and the viewer, on the repo `tools/hosts-test/setup.sh` makes.
 
 > [!WARNING]
 > **Asking on the map works only in Claude Code.** The question box on the map page needs a host that can keep a
