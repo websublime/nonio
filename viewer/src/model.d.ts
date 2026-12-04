@@ -165,6 +165,7 @@ export declare const CodeMap: z.ZodObject<{
 	view: z.ZodOptional<z.ZodEnum<{
 		journey: "journey";
 		timeline: "timeline";
+		containers: "containers";
 	}>>;
 	since: z.ZodOptional<z.ZodString>;
 	pages: z.ZodOptional<z.ZodArray<z.ZodObject<{

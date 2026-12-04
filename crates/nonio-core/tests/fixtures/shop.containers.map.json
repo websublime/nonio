@@ -255,5 +255,6 @@
     }
   ],
   "absences": [],
-  "tour": []
+  "tour": [],
+  "view": "containers"
 }

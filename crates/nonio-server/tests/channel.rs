@@ -588,3 +588,30 @@ async fn makes_an_inventory_only_when_the_call_asks_for_one() {
     assert!(!all.contains("Aim for 6–8 boxes"));
     s.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn makes_a_container_map_only_when_the_call_asks_for_that_level() {
+    let dir = copy_care_app();
+    let root = dir.path().to_string_lossy().to_string();
+    let s = Session::start(options(dir.path()), "some-other-agent").await;
+    let tools = s.client.peer().list_all_tools().await.unwrap();
+    let map = tools.iter().find(|t| t.name == "nonio_map").unwrap();
+    let level = &map.input_schema["properties"]["level"];
+    assert_eq!(level["enum"], json!(["containers"]));
+    assert!(!map.input_schema["required"].as_array().unwrap().contains(&json!("level")));
+
+    let answer =
+        s.call("nonio_map", json!({ "question": "What happens when a patient converts?", "repo": root })).await;
+    let answer = whole_request(&s, &answer).await;
+    assert!(!answer.contains("container diagram"), "{answer}");
+
+    let c4 = s
+        .call("nonio_map", json!({ "question": "How is the app put together?", "repo": root, "level": "containers" }))
+        .await;
+    assert!(!c4.is_error, "{}", c4.text);
+    let c4 = whole_request(&s, &c4).await;
+    assert!(c4.contains("This map is a container diagram"), "{c4}");
+    assert!(c4.contains(r#"Set `"view": "containers"`"#));
+    assert!(!c4.contains("Aim for 6–8 boxes"));
+    s.close().await;
+}
