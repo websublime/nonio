@@ -516,15 +516,27 @@ impl Channel {
 
     /// After handing something in: the next request, or what finished, or (after a while) that nothing is needed yet.
     async fn what_next(&self, ctx: &RequestContext<RoleServer>) -> CallToolResult {
+        let waiter = self.wait_for_finish();
+        self.what_next_for(ctx, waiter).await
+    }
+
+    /// Starts listening for what finishes. Done before handing in an output, so a job that finishes at once isn't
+    /// missed.
+    fn wait_for_finish(&self) -> (u64, mpsc::UnboundedReceiver<String>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut s = self.inner.lock();
+        s.next_waiter += 1;
+        let id = s.next_waiter;
+        s.finished.push((id, tx));
+        (id, rx)
+    }
+
+    async fn what_next_for(
+        &self,
+        ctx: &RequestContext<RoleServer>,
+        (id, mut rx): (u64, mpsc::UnboundedReceiver<String>),
+    ) -> CallToolResult {
         let stop = keep_alive(ctx, self.inner.o.heartbeat);
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let id = {
-            let mut s = self.inner.lock();
-            s.next_waiter += 1;
-            let id = s.next_waiter;
-            s.finished.push((id, tx));
-            id
-        };
         let cancel = ctx.ct.child_token();
         let out = tokio::select! {
             r = self.inner.bridge.wait_for_next(&cancel) => r.map(|r| text(self.deliver(&r, ""))),
@@ -727,15 +739,19 @@ impl Channel {
             SUBMIT => {
                 let id = s("request_id").unwrap_or("").to_string();
                 let output = args.get("output").cloned().unwrap_or(Value::Null);
+                let waiter = self.wait_for_finish();
                 match self.inner.bridge.submit(&id, output) {
                     Ok(()) => {
                         self.inner.lock().parts.remove(&id);
-                        Ok(self.what_next(ctx).await)
+                        Ok(self.what_next_for(ctx, waiter).await)
                     }
-                    Err(problems) => Ok(error(format!(
-                        "That output for {id} can't be used yet. Fix these and call {SUBMIT} again:\n{}",
-                        problems.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
-                    ))),
+                    Err(problems) => {
+                        self.inner.lock().finished.retain(|(w, _)| *w != waiter.0);
+                        Ok(error(format!(
+                            "That output for {id} can't be used yet. Fix these and call {SUBMIT} again:\n{}",
+                            problems.iter().map(|p| format!("- {p}")).collect::<Vec<_>>().join("\n")
+                        )))
+                    }
                 }
             }
             FAIL => {
