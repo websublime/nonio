@@ -1,3 +1,140 @@
+## 0.1.7 (2026-12-04)
+
+### Features
+
+#### `nonio export` prints a container map as a C4 model
+
+`nonio export <map> [--format structurizr|mermaid-c4] [--repo <dir>]` checks a container map (`view: "containers"`)
+against the repo and prints it as Structurizr DSL (the default) or Mermaid C4. Only what the check confirmed goes in.
+Each area becomes a software system holding its containers, an external box becomes a software system of its own,
+a name like "API (Spring Boot)" gives the technology, and every element and relationship is tagged `nonio:fact` or
+`nonio:text` by what proves it (a `text` relationship is drawn dashed). `<map>` is a map file or the id of a map in
+`.nonio/maps`.
+
+#### Container maps are drawn in C4 notation
+
+On a container map every box says what it is in C4 terms under its name (`[Container: Spring Boot]`,
+`[Database: Postgres]`, `[Person]`), with the technology taken from the name. A database is a cylinder, an area holding
+containers is a dashed software-system boundary, and an arrow proven only by its cited lines is dotted, beside solid
+arrows proven by the code facts. A key in the corner (which can be hidden) explains all of it.
+
+An outside box that cites only screens is a person, and one that cites code is an outside system. `nonio export` and
+`nonio_export` follow the same rule: such a box is now a `person` in Structurizr and a `Person` in Mermaid C4.
+
+#### Zoom between C4 levels on the page
+
+Selecting a confirmed system on a context map offers **Open its containers**, which makes (or opens, if it was made
+before) a container map of it. Selecting an app on a container map offers **Open its components**, an ordinary map of
+how it works inside, kept to the code under its manifest's folder. Each opened map is started from the one it zoomed in
+on, so its breadcrumb leads back up. The page's `POST /api/maps` takes `level` ("containers" or "context") for this.
+
+#### nonio reads Docker Compose services and the database each application connects to
+
+`compose.yaml` and `docker-compose.yml` are read for their services (build folder, image, environment,
+`depends_on`), and `spring.datasource.url` is kept from Spring Boot configuration. A URL whose host is literally the
+name of another service, in a service's environment or in the datasource of the application built from its folder
+(with compose's variables filled in), links the two services. These facts are for the container view that comes
+next; maps today don't change.
+
+#### Arrows between containers are checked against the code
+
+A box with no `symbol` whose first cited line is in a manifest (`package.json`, `build.gradle`, `build.gradle.kts`,
+`pom.xml`, `pyproject.toml`, `Dockerfile`) stands for the code under that folder; one that cites a service of a
+compose file stands for that service and the folder it is built from. A `request` arrow between two such boxes is a
+fact when a request in the code of one reaches a route in the code of the other (through a base variable, a gateway
+or a host when those decide it), and, when the path alone decides it, no route outside the target matches it too. An
+arrow to a service that only runs an image (a database) needs a URL of the source service naming it and a table read
+or write in the source's code.
+
+#### `nonio_map` can draw a container diagram
+
+`nonio_map` takes `level: "containers"` for questions about how the system is put together at the level of what
+runs. The prompt then asks for one box per container, cited at its manifest or compose service, with `request`
+arrows the checker confirms, and the map has `view: "containers"`. Without `level`, the prompt is unchanged.
+
+#### System context maps (C4 Context)
+
+`nonio_map` takes `level: "context"` for a C4 system context diagram: the system this repo builds as one box (cited at
+its root manifest or at the `services:` line of the compose file, read as all the code under that folder), the people
+who use it, and the outside systems it talks to. Arrows to outside systems are confirmed from the code the same way as
+on a container map. The page draws it in C4 notation with its own key, and `nonio export`, `nonio_export` and the
+**Export C4** button give a Structurizr system context view or a Mermaid `C4Context` diagram.
+
+#### Export a container map from the page and from the agent
+
+A container map's page has an **Export C4** button that downloads the checked model as Structurizr DSL (`.dsl`) or
+Mermaid C4 (`.mmd`), and the new `nonio_export` tool hands the same text to the agent by the saved map's id. Both
+check the map against the code first and give exactly what `nonio export` prints.
+
+#### Requests from Java HTTP clients reach the application their host names
+
+Spring's `WebClient`, `RestClient` and `RestTemplate` calls are read as requests when the type is imported from
+Spring and the URL is literal text with a host (`http://customers-service/owners/{id}`), including a local or field
+holding literal text that nothing else assigns. The host, without its port, links the request to the one
+application of the repo whose `spring.application.name` it is, and the path (behind that application's base path)
+must match one of its routes. A host no application has, or a URL built from something that can change (a setter,
+a call, an environment value), proves nothing.
+
+#### Arrows from a container to an outside system can be facts
+
+On a container map, an arrow from an app to an outside system (an `external` box) is confirmed from the code: as
+`request` when the outside box cites a call whose literal URL has a host outside the repo (a domain name that isn't one
+of the repo's own applications or compose services), as `imports` when it cites the import of a package (Node's own
+modules don't count). The cited line must be in that app's code. The container rules of `nonio_map` now ask for these
+arrows instead of `then`, and the export carries them as `nonio:fact`.
+
+#### A request whose base URL comes from a variable can confirm an arrow, when only one route fits
+
+`` fetch(`${BACKEND_HOST}/api/user`) `` and `request({ url: API_BASE_URL + "/polls" })` were not read at all. nonio
+now reads the literal path after the base, behind the base's literal default when it has one
+(`process.env.X || 'http://localhost:8080/api'`). Such a request confirms an arrow only when exactly one route of the
+whole repo matches it.
+
+Also read now: a wrapper that takes one object and fetches its `url` (`fetch(options.url, options)`), and literals
+joined with `+`: `'/api/orders/' + id` is `/api/orders/{}`, where before it was read as `/api/orders`.
+
+#### Requests through a Spring Cloud Gateway reach the service it routes them to
+
+nonio now reads Spring Boot `application.yml`, `application.yaml` and `application.properties` (and `bootstrap.*`):
+the application name, the base path, and Spring Cloud Gateway routes. A request from code inside the gateway's
+application (its SPA, for example) that a gateway route takes (`Path=/api/customer/**`, `StripPrefix=2`,
+`uri: lb://customers-service`) goes on to the application whose `spring.application.name` is `customers-service`,
+and confirms an arrow to the handler there that matches what is left of the path.
+
+Only literal text and the default profile count. A route with a predicate other than `Path` and `Method`, a filter
+that rewrites the path, two routes that both take a request, or a name that two applications share confirm nothing.
+
+#### Spring Data repositories count as table reads and writes
+
+A Java interface that extends one of Spring Data's repositories (`JpaRepository`, `CrudRepository` and the rest,
+imported from Spring) reads its entity's table, and writes it when the base has `save` and `delete`. The entity is
+found by import or package, must be a JPA `@Entity` of the repo, and maps to its `@Table(name = …)` or to its name in
+snake case. With these facts an arrow from a Spring application to its database container can be a fact (D36).
+
+### Fixes
+
+#### Container maps draw framework connections as `then`
+
+The container rules of `nonio_map` keep `request` for what the repo's code does (calls to another app's routes,
+table reads and writes) and ask for `then` for what a framework does on its own (config server, service registry,
+traces, metrics), for containers that only run someone else's image, and for a database declared outside the compose
+file. An arrow from a container to a box that isn't one now says so instead of giving the reason meant for functions.
+
+#### A request to another host, or with a method built at runtime, no longer confirms an arrow
+
+nonio kept only the path of a URL, so `fetch('https://api.stripe.com/v1/charges')` could confirm an arrow to a route of
+the repo with the path `/v1/charges`. The host is now kept, and a request to any host other than loopback
+(`localhost`, `127.0.0.1`) matches no route of the repo.
+
+A request whose options are not literal text (`request(url, jsonRequest('POST', body))`, `fetch(url, opts)`,
+`{ ...opts }`) was read as `GET`, which could confirm an arrow to the `GET` handler for what is really a `PUT`. Its
+method is now unknown: it matches a route only when every route on that path, of any method, has the same handler.
+
+#### `nonio_submit` no longer misses a job that finishes at once
+
+`nonio_submit` started listening for the finished job only after handing the output in, so a job that finished in
+between was missed and the call said nonio was still working until its wait ran out. It now listens first.
+
 ## 0.1.6 (2026-12-03)
 
 ### Fixes
