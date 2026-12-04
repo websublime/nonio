@@ -7,9 +7,12 @@
 Interactive maps of how code works, where every box and every arrow is checked against the code by a deterministic
 program before it is shown. Written in Rust.
 
-Status: phase 3. The map format, the checker, the TS/JS extraction backend (oxc), the page server and the MCP channel
-and the web viewer are in place, and the `nonio` binary runs it all as an MCP server (`nonio mcp`) with the viewer
-built in.
+The `nonio` binary runs as an MCP server (`nonio mcp`) inside Cursor, Claude Code, Codex or GitHub Copilot, with the
+map viewer built in, and exports container maps as C4 models (`nonio export`).
+
+**Documentation:** [docs/](docs/README.md): [getting started](docs/getting-started.md), [hosts](docs/hosts.md),
+[maps](docs/maps.md), [the checker](docs/checker.md), [the scanner](docs/scanner.md), [MCP tools](docs/mcp-tools.md),
+[command line](docs/cli.md).
 
 ## Workspace
 
