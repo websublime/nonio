@@ -21,6 +21,7 @@ mod extract;
 mod fallback;
 mod graph;
 mod hash;
+mod java_http;
 mod re;
 mod record;
 mod resolve;

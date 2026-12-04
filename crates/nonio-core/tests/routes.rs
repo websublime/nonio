@@ -187,3 +187,18 @@ fn a_gateway_route_links_a_request_to_the_application_it_names() {
     // lb://ghost names no application of the repo.
     assert_eq!(r.edges["gw-no-app"].status, Status::Unconfirmed);
 }
+
+#[test]
+fn a_java_client_reaches_the_application_its_host_names() {
+    let r = report();
+    // gw/BillingClient.java: WebClient with `http://billing/...`; backend's spring.application.name is billing.
+    assert_eq!(r.edges["wc-list"].status, Status::Confirmed, "{:?}", r.edges["wc-list"].reasons);
+    assert_eq!(r.edges["wc-list"].proof, Some(Proof::Fact));
+    // `http://billing:8080/api/invoices/{id}/pay`: the port doesn't change the application.
+    assert_eq!(r.edges["wc-pay"].status, Status::Confirmed, "{:?}", r.edges["wc-pay"].reasons);
+    assert_eq!(r.edges["wc-wrong-handler"].status, Status::Unconfirmed);
+    // `ghost` names no application of the repo.
+    assert_eq!(r.edges["wc-no-app"].status, Status::Unconfirmed);
+    // The host is in a field a setter can change, so the URL isn't literal text.
+    assert_eq!(r.edges["wc-settable"].status, Status::Unconfirmed);
+}

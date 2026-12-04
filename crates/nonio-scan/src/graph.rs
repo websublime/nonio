@@ -596,6 +596,7 @@ impl<'g> Index<'g> {
         facts.imports = self.imports(f);
         facts.calls = self.calls(f);
         facts.routes = spring_routes(&f.file, text, &facts.symbols);
+        facts.requests = crate::java_http::java_requests(&f.file, text, &facts.symbols);
         facts.entries = facts
             .routes
             .iter()
