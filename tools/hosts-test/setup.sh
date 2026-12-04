@@ -1,6 +1,9 @@
 #!/bin/sh
 # Makes the repo the host check asks about (docs/hosts-test.md): a copy of the `shop` fixture with two commits, the
-# second adding an order cancel endpoint, so "what did the last commit change?" has one answer.
+# second adding an order cancel endpoint, so "what did the last commit change?" has one answer. The fixture has what
+# every check in that guide needs: Vue, React, Next and Nuxt screens, a Spring and a Kotlin backend, a Spring Cloud
+# Gateway, a Java WebClient, Spring Data, and a docker-compose.yml with Postgres and Redis. This adds one HTML page,
+# for screens.
 # Usage: tools/hosts-test/setup.sh [dir]   (default: ~/nonio-shop; the folder must not exist yet)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,6 +15,21 @@ if [ -e "$dest" ]; then
 fi
 cp -R "$fixture" "$dest"
 cd "$dest"
+# A page nonio_screens can list and nonio_capture can shoot with `file` (no app has to run).
+cat > web/index.html <<'HTML'
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shop</title></head>
+<body>
+  <h1>Orders</h1>
+  <ul id="orders"><li>Order 7 <a href="#detail">Details</a></li></ul>
+  <section id="detail">
+    <h2>Invoice 7</h2>
+    <button id="pay">Pay</button>
+  </section>
+</body>
+</html>
+HTML
 git init -q
 git add -A
 git -c user.name=nonio -c user.email=nonio@example.invalid commit -q -m "Shop as it was"

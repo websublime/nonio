@@ -1,27 +1,37 @@
 # Checking nonio in each host
 
 nonio has no end-to-end CI: the map is drawn by the host's model, and there is no API key to call one. Everything that
-doesn't depend on a model (format, checker, scanner, routes, MCP with a simulated client) runs in CI. This is the
-check a person runs by hand, in each host, before a release (phase 7 in the roadmap). The same five questions, on the
-same repo, in every host, so a result can be compared with the last release.
+doesn't depend on a model (format, checker, scanner, routes, container arrows, export, MCP with a simulated client of
+each host) runs in CI. This is the check a person runs by hand, in each host, before a release (phase 7 in the
+roadmap). The same steps, on the same repo, in every host, so a result can be compared with the last release.
+
+It covers every feature a person can reach: each MCP tool, both map levels (code and containers), the checker's rules
+(phase 10 included), `nonio export`, and the viewer (walkthrough, asking on the map, fixes, versions, journeys,
+screens, the maps list, stopping). [Which steps cover which feature](#what-each-feature-is-checked-by) is at the end.
 
 Hosts: Cursor, Claude Code, Codex, GitHub Copilot CLI, VS Code with Copilot. Systems: macOS, Linux, Windows (one per
-release is enough when nothing platform-specific changed).
+release is enough when nothing platform-specific changed). Copy
+[`tools/hosts-test/results.md`](../tools/hosts-test/results.md) once per host and fill it in as you go.
 
 ## Before you start
 
 1. Install nonio once, outside the host: `npm i -g @websublime/nonio@<version>`. `nonio --version` prints it. The
    plugin's launcher starts this binary and only falls back to `npx` without it.
-2. Make the repo the questions are about:
+2. Make the repo the steps are about:
 
    ```sh
    tools/hosts-test/setup.sh            # makes ~/nonio-shop, a copy of the `shop` fixture with two commits
    ```
 
-   On Windows, run it from Git Bash.
-3. Install the plugin in the host (the README lists the command for each) and open `~/nonio-shop` as the project.
+   On Windows, run it from Git Bash. The repo has Vue, React, Next and Nuxt screens, a Spring (Java) and a Kotlin
+   backend, a Spring Cloud Gateway (`gw/`), a Java `WebClient`, a Spring Data repository, a `docker-compose.yml` with
+   Postgres and Redis, and one HTML page (`web/index.html`). CI runs this script and the export step below
+   (`crates/nonio-cli/tests/hosts_test.rs`), so the repo is the same in every host.
+3. For the screens step, have Chrome, Chromium, Edge or Brave installed (or name one with `NONIO_CHROME`).
+4. Install the plugin in the host (the README lists the command for each) and open `~/nonio-shop` as the project.
+   Start each host from a fresh `setup.sh` run: the fix step changes the repo.
 
-## What to note when nonio connects
+## A. What to note when nonio connects
 
 nonio writes one line when a host connects:
 `nonio <version>: client "<name>" <version>, as <profile> (<asks>), repo <dir>, cwd <dir>`. It goes to stderr, which
@@ -34,18 +44,23 @@ NONIO_LOG=~/nonio-connect.log claude      # or codex, copilot, code ~/nonio-shop
 ```
 
 (A host that is already running when you set it, or that starts servers with an environment of its own, won't pass it
-on: quit the host first.)
+on: quit the host first. Codex gives servers a minimal environment, so it may not pass `NONIO_LOG` either.)
 
 Write down: the client name and version, the profile nonio chose, the repo and the folder it started in. For a host
 nonio doesn't know yet, the profile is `your agent` (the base protocol), and the client name is what nonio needs to
 give that host its own profile.
 
-The tool list tells the profile too: Claude Code gets 8 `nonio_*` tools with `nonio_listen`; every other host gets 9,
-with `nonio_ask` and `nonio_more` and without `nonio_listen`.
+The tool list tells the profile too:
 
-## The five questions
+| Profile | Tools |
+| --- | --- |
+| Claude Code | 8: `nonio_map`, `nonio_next`, `nonio_submit`, `nonio_fail`, `nonio_listen`, `nonio_screens`, `nonio_capture`, `nonio_open` |
+| Every other host | 9: the same without `nonio_listen`, plus `nonio_ask` and `nonio_more` |
 
-Ask each in a new chat, in these words.
+## B. Maps of how the code works
+
+Ask each in a new chat, in these words. Each one is a `nonio_map` call; the agent then loops on `nonio_next` and
+`nonio_submit` until the map is done (`nonio_more` when a request came in parts, `nonio_fail` if it gives up).
 
 | # | Kind | Ask | What a good map has |
 | --- | --- | --- | --- |
@@ -54,26 +69,119 @@ Ask each in a new chat, in these words.
 | 3 | Journey | "What does someone go through to see an order and pay its invoice?" | The order list or detail, then the pay button, each reaching its controller |
 | 4 | Proposal | "How would we add a refund button that calls a new refund endpoint?" | Today's code as it is, with the refund button and endpoint drawn as proposed |
 | 5 | Known absence | "Does the FakePay button reach the invoice controller?" | No confirmed arrow: `FakePay` posts through a local object called `axios`, not the library |
+| 6 | Inventory | "Show me every HTTP route in this repo." | `inventory: true` in the `nonio_map` call; one box per route, more than 12 boxes allowed (up to 40) |
 
-## What to record for each question
+## C. The checker's rules for requests (phase 10)
 
-- The map opened (yes or no), and how: system browser, or the host's own browser.
-- Claims confirmed and claims rejected (the map's header shows both).
-- Anything wrong on the map that the checker let through. This is the number that must stay at zero.
+Each answer below is what the checker decides on this repo (the CI tests in `crates/nonio-core/tests/routes.rs` assert
+the same arrows on hand-written maps). In a host, the model may draw more or fewer arrows; what matters is that every
+arrow it draws gets the status in the table. An arrow marked confirmed here and drawn unconfirmed is a missed proof;
+one marked unconfirmed here and shown confirmed is a wrong map, the number that must stay at zero.
+
+| # | Rule | Ask | Confirmed | Not confirmed |
+| --- | --- | --- | --- | --- |
+| 7 | Spring Cloud Gateway (D37) | "How do the gateway's static page calls reach the backend?" | `gw/.../app.js` `invoices` → `InvoiceController.list` and `pay` → `InvoiceController.pay` (`/edge/billing/**`, `StripPrefix=2`, `lb://billing`, and the backend's `spring.application.name=billing`) | `ghost` → anything: `lb://ghost` names no application of the repo |
+| 8 | Java HTTP client (D37) | "Which backend endpoints does the gateway's BillingClient call?" | `invoices` → `InvoiceController.list`, `pay` → `InvoiceController.pay` (host `billing`, the port doesn't matter) | `ghost` (no application named ghost); `later` (the host is in a field a setter changes, so the URL isn't literal) |
+| 9 | Base in a variable, host, method (D37) | "Which backend handlers do the Remote and OrderSave components call?" | `Remote.vue` `invoices` → `InvoiceController.list` (`${API}/api/invoices`: only one route of the repo matches) | `Remote.vue` `order` (matches `OrderController.get` and the Nuxt `orders/[id].get.ts`); `OrderSave.vue` `save` → `OrderController.list` (method not literal, GET and POST have different handlers); `OrderSave.vue` request to `https://orders.example.com` (another host) |
+| 10 | Spring Data tables (D36) | "What reads and writes the orders table?" | `OrderRepository` (a `JpaRepository<OrderRow, …>`, `@Table(name = "orders")`) reads and writes `orders` | Nothing else in the backend touches `orders` |
+
+## D. The containers level and export
+
+| # | Ask | What a good map has |
+| --- | --- | --- |
+| 11 | "How is the shop put together: which apps, services and databases are there, and how do they talk?" | `level: "containers"` in the `nonio_map` call; the page shows the containers view. Confirmed from facts: web → API, Next (stock) → API, API → Postgres (`SPRING_DATASOURCE_URL` names `db`, Spring Data writes `orders`), stock → Postgres (`DATABASE_URL`, `stock.ts` writes `stock`). Not confirmed if drawn: web → Postgres, anything → Redis (nothing names `cache`), web → Nuxt (`/api/orders/{id}` matches routes in two containers), Postgres → anything. A connection a framework makes (not a request in the code) is drawn as `then`, not `request` |
+
+Then, in a terminal in `~/nonio-shop` (or in the repo folder that the host's maps went to, see "Where the map was
+saved"), export that map with the id `nonio_open` lists or the one in the page's link:
+
+```sh
+nonio export <map-id>                        # Structurizr DSL
+nonio export <map-id> --format mermaid-c4    # Mermaid C4
+```
+
+Note that each prints without errors, that only the confirmed arrows are in it, and that each opens in its tool
+(paste the DSL into Structurizr, the Mermaid text into mermaid.live). This step is the same in every host, because it
+runs outside it; run it once per release if time is short.
+
+Export from the map page and as an MCP tool is being added in phase 10 (step 5). When it ships, add here: the
+button on the containers map, and the tool in the tool list of section A with one ask that uses it.
+
+## E. The viewer
+
+Do these on the maps above. Where the host matters, the table says what each kind of host should do.
+
+| # | Feature | Do | Expected |
+| --- | --- | --- | --- |
+| 12 | Opening | Note how each map opened | System browser, or the host's own browser where it has one (the link is in the reply) |
+| 13 | Walkthrough | On map 1, open **Walkthrough** and step through it | Each stop shows its box or arrow; **Ask about this step** works like 14 |
+| 14 | Asking on the map | On map 1, select a box and ask "What does this do?" | Claude Code: the page's box, answered while the session listens (`nonio_listen`); the answer lights up on the map. Other hosts: the page tells you to ask in the chat; ask there and the agent calls `nonio_ask`; the answer still lights up on the map |
+| 15 | Answers that offer a map | Ask on the map "How are invoices listed?" | **Open that map**, **Make a new map for this** or **Just answer in words**; each does what it says |
+| 16 | Fix | On map 5, ask "Fix FakePay so it really calls the invoice endpoint" | A proposed fix card with a diff and "nothing changed yet"; **Approve** changes the file, re-checks, and the arrow becomes a new confirmed connection; **Undo this fix** puts the file back; **Apply it again** reapplies. Under Cursor's sandbox the fix can't be applied (D32): note the message |
+| 17 | Versions of the code | On map 2, switch "Which version of the code to show" | Before shows the code without `cancel`; after shows it added |
+| 18 | Proposal | On map 4, switch "Which version of the proposal to show" | **Not built yet** boxes are marked; **Would go** and **Other option**, when the map has them, switch |
+| 19 | Journey | On map 3 | **Ways through**, **Main path** and **Shared** show and highlight the path |
+| 20 | Screens | Ask "Show the order and pay screens on a journey map" | The agent calls `nonio_screens` (lists `web/index.html`) and `nonio_capture` with `file`; the journey box shows the screenshot. Without a Chrome-like browser `nonio_screens` says so and the map uses a sketch |
+| 21 | Code view | Click a box's evidence | The code opens at the cited line; the editor picker changes where code links open |
+| 22 | Maps list | **All maps in this repo**, the map switcher, then **New map** with a question | Every map of this run is listed; a new map started on the page is made (Claude Code: through `nonio_listen`; other hosts: the page says to ask in the chat) |
+| 23 | Saved maps from the chat | In a new chat: "Open my nonio maps" | `nonio_open` lists the saved maps and opens the list (or gives its link) |
+| 24 | Conversation | Open a map's conversation | The questions and answers of steps 14 to 16 are there |
+| 25 | Stopping | Press **Stop nonio** on a page, then **Keep running**; press it again and **Stop** | The first leaves it running; the second stops it, every open tab says so, maps stay saved, and the next `nonio_map` call starts it again. Closing every tab while the agent is idle also stops it after a while |
+
+## What to record for each step
+
+Copy [`tools/hosts-test/results.md`](../tools/hosts-test/results.md) and, for each step:
+
+- Done, failed or skipped, and why.
+- For a map: claims confirmed and claims rejected (the map's header shows both), and anything wrong on the map that
+  the checker let through. That number must stay at zero.
 - Whether the request came in parts (`nonio_more`), and whether any call timed out or was cut.
 - Where the map was saved: `.nonio/maps` in the repo, or `/tmp/nonio` (the host's sandbox refused the repo, D32).
-- For one map per host: select a box, ask about it, and note where the question goes. In Claude Code it should be the
-  page's own box, answered while the session listens (`nonio_listen`). In the other hosts the page asks you to ask in
-  the chat.
 
 ## Host notes
 
+What each host is known to do, and what has been measured in it. "Measured" means a person ran it in that host; the
+rest is what CI simulates or what the host's docs say.
+
+| Host | Measured | Not measured yet |
+| --- | --- | --- |
+| Claude Code | Steps 1 to 5 on 0.1.5 (2026-12-03); client `claude-code`; starts nonio in the project | Steps 6 to 25 |
+| GitHub Copilot CLI | Steps 1 to 5 on 0.1.5, 1.0.119 (2026-12-03); client `copilot-cli`; starts nonio in the plugin's folder | Steps 6 to 25; tool call time and result size limits (Q07) |
+| Cursor | Connects (0.1.1 to 0.1.4, 2026-12-02); the sandbox writes only to `/tmp`, so maps go to `/tmp/nonio` | A full run of steps 1 to 25 on the current version |
+| Codex | Install from the marketplace, client `codex-mcp-client`, start in the plugin's folder (0.173, with a stand-in server in a container, 2026-12-02) | Everything with a model: no Codex is available to run it (06). Every step is still to run |
+| VS Code with Copilot | Nothing | Everything, its client name first |
+
 - **Claude Code** starts nonio in the project and tells it where the project is, so the agent doesn't pass `repo`.
-  The page's question box and `nonio_listen` are only offered here.
+  The page's question box and `nonio_listen` are only offered here. Listening stops after about two hours with no
+  question; "listen to nonio" starts it again.
 - **Codex** starts nonio in the plugin's folder and doesn't say where the project is: the agent passes `repo` on
-  every call, and nonio refuses a call without it. Note whether Codex's sandbox lets nonio write `.nonio/maps`.
-- **Cursor** may run nonio in a sandbox that only writes to `/tmp`: maps then live in `/tmp/nonio` (D32).
+  every call, and nonio refuses a call without it. Note whether Codex asks before each tool call (nonio's tools say
+  they only write under `.nonio/` and stay on this machine) and whether its sandbox lets nonio write `.nonio/maps`
+  and apply a fix (step 16).
+- **Cursor** may run nonio in a sandbox that only writes to `/tmp`: maps then live in `/tmp/nonio` and fixes can't be
+  applied (D32). Export them with the saved file's path: `nonio export /tmp/nonio/<hash>/maps/<id>.json --repo
+  ~/nonio-shop`.
 - **Copilot CLI** names itself `copilot-cli` and starts nonio in the plugin's folder, like Codex, so the agent passes
   `repo` (1.0.119, 2026-12-03). How long a tool call may run and how much text a result can carry are not measured
   yet (Q07): nonio gives it the base protocol's limits.
 - **VS Code with Copilot** is not measured yet: its client name is the first thing to bring back.
+
+## What each feature is checked by
+
+| Feature | Steps | Also in CI |
+| --- | --- | --- |
+| Host profile, client name, repo and folder | A | `nonio-server/tests/channel.rs`, `host.rs`; `nonio-cli/tests/mcp.rs` |
+| `nonio_map`, `nonio_next`, `nonio_submit` | 1 to 11 | `channel.rs` |
+| `nonio_fail` | When the agent gives up; the page shows why | `channel.rs` |
+| `nonio_more` (parts) | Any map that came in parts, chat hosts | `request.rs` |
+| `nonio_ask` | 14, chat hosts | `channel.rs` (Codex) |
+| `nonio_listen` | 14, 22, Claude Code | `channel.rs` (Claude Code), `stop.rs` |
+| `nonio_screens`, `nonio_capture` | 20 | `nonio-server/tests/screens.rs` |
+| `nonio_open` | 23 | `channel.rs` |
+| Maps: how it works, changes, journey, proposal, absence | 1 to 5 | `nonio-core/tests/check.rs`, `changes.rs`, `proposals.rs` |
+| Inventory (D33) | 6 | `channel.rs` |
+| Requests: routes, clients, wrappers | 1, 5, 9 | `routes.rs` |
+| Gateway, Java HTTP clients, base in a variable, host, method (D37) | 7 to 9 | `routes.rs` |
+| Spring Data tables (D36) | 10, 11 | unit tests in `nonio-scan/src/spring_data.rs`, `containers.rs` |
+| Containers level and view (D36) | 11 | `containers.rs`, `channel.rs` |
+| `nonio export` | D | `nonio-cli/tests/export.rs`, `hosts_test.rs` |
+| Viewer | 12 to 25 | `viewer` tests (`npm test`), `nonio-server/tests/server.rs`, `fixes.rs`, `explainer.rs` |
