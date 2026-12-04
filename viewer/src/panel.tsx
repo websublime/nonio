@@ -4,7 +4,9 @@
 // (The walkthrough is a bubble on the map: tour.tsx. So is what a selected box is: bubble.tsx. The button that reopens a
 // closed conversation: history.tsx.)
 import { useEffect, useRef, useState, type Dispatch, type ReactNode } from 'react';
-import { pageUrl } from './api';
+import { api, pageUrl } from './api';
+import { zoomOf, type Zoom } from './c4';
+import { navigate } from './nav';
 import { AnswerCode, ItemCode, useCodeShown, useDiffShown } from './code';
 import { ScreenView, screenOf } from './screen';
 import { Markdown } from './markdown';
@@ -352,6 +354,34 @@ function OfferCard({ answer, busy, agentName, onOffer }: { answer: Answer; busy:
 
 /** What a selected box or arrow is, shown in a bubble beside it on the map (`bubble.tsx`), not in the conversation. */
 // Selecting it already puts it in the question box (a chip there), so the bubble has no ask button of its own.
+/** Zooming in on a C4 map: opens the map one level down, made once and kept as a map started from this one. */
+function ZoomIn({ mapId, zoom }: { mapId: string; zoom: Zoom }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      // Already made (or being made): open that one instead of making it again.
+      const { maps, making } = await api.list();
+      const made = maps.find((m) => m.parent?.mapId === mapId && m.question === zoom.question) ?? making.find((m) => m.question === zoom.question);
+      const id = made?.id ?? (await api.make(zoom.question, mapId, zoom.level)).id;
+      navigate(pageUrl(id));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="zoom-in">
+      <button className="pill-btn" disabled={busy} title={zoom.title} onClick={() => void go()}>
+        {busy ? 'Opening…' : `${zoom.label} ↘`}
+      </button>
+      {error && <div className="warn small">{error}</div>}
+    </div>
+  );
+}
+
 export function Selected({ mapId, map, report, ids, onClose }: { mapId: string; map: CodeMap; report: CheckReport | null; ids: string[]; onClose: () => void }) {
   const [codeShown, setCodeShown] = useCodeShown();
   const [diffShown, setDiffShown] = useDiffShown();
@@ -382,6 +412,10 @@ export function Selected({ mapId, map, report, ids, onClose }: { mapId: string; 
     <Card eyebrow={what} title={nameOf(map, id)} tone={gap ? 'dead' : undefined} className="card-selected">
       {close}
       {node?.explain?.concept && <Markdown text={node.explain.concept} className="depth-text" />}
+      {node && c?.status === 'confirmed' && !proposal && (() => {
+        const zoom = zoomOf(map.view, node);
+        return zoom && <ZoomIn mapId={mapId} zoom={zoom} />;
+      })()}
       {node && screenOf(report, node.id) && <ScreenView show={screenOf(report, node.id)!} name={node.name} />}
       {proposal && (
         <div className={cls('proposal-note', `proposal-note-${proposal.state}`)}>
