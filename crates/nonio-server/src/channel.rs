@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Bridge, BridgeOptions, BridgeRequest};
 use crate::explainer::{Answer, OfferStatus};
+use crate::export::export_saved;
 use crate::host::{host_of, HostProfile, HOST_ENV};
 use crate::prompts::{Scope, INVENTORY_MAX_NODES};
 use crate::reply::chat_reply;
@@ -47,7 +48,8 @@ use crate::request::{parts_of, request_text};
 use crate::screens::{capture, list_screens, CaptureTarget, ScreenScan, Shooter};
 use crate::server::{start_server, AutoStop, JobKind, JobStatus, NonioServer, ServerEvent, ServerOptions};
 use crate::store::Store;
-use crate::tools::{ASK, CAPTURE, FAIL, LISTEN, MAP, MORE, NEXT, OPEN, SCREENS, SUBMIT};
+use crate::tools::{ASK, CAPTURE, EXPORT, FAIL, LISTEN, MAP, MORE, NEXT, OPEN, SCREENS, SUBMIT};
+use nonio_core::export::ExportFormat;
 
 /// The port a page server asks for first. A steady port means a browser asks to allow it only once.
 pub const PORT: u16 = 4317;
@@ -289,6 +291,21 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
                 "map_id": { "type": "string", "description": "A saved map's id; leave out for the list." },
                 "repo": repo,
             },
+        }),
+    });
+    defs.push(ToolDef {
+        name: EXPORT,
+        title: "Export a container map",
+        read_only: true,
+        description: "Check a saved container map (made with level \"containers\") against the code and return it as a C4 model: Structurizr DSL, or Mermaid C4 with format \"mermaid-c4\". Only what the check confirms is in it, each part tagged nonio:fact or nonio:text by what proves it. Give the text to the person as it is.".into(),
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "map_id": { "type": "string", "description": "The saved container map's id." },
+                "format": { "type": "string", "enum": ["structurizr", "mermaid-c4"], "description": "Structurizr DSL (the default) or Mermaid C4." },
+                "repo": repo,
+            },
+            "required": ["map_id"],
         }),
     });
     defs.into_iter()
@@ -813,6 +830,19 @@ impl Channel {
                     lines.push(kept_aside_note(dir));
                 }
                 Ok(text(lines.join("\n")))
+            }
+            EXPORT => {
+                let root = self.root_of(s("repo"))?;
+                let Some(map_id) = s("map_id").filter(|m| !m.is_empty()) else {
+                    return Ok(error("Pass the saved map's id (map_id); nonio_open lists them."));
+                };
+                let Some(format) = ExportFormat::parse(s("format").unwrap_or("structurizr")) else {
+                    return Ok(error("The format is structurizr or mermaid-c4."));
+                };
+                Ok(match export_saved(&root, map_id, format) {
+                    Ok(t) => text(t),
+                    Err(e) => error(e),
+                })
             }
             other => Ok(error(format!("Unknown tool: {other}"))),
         }

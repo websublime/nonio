@@ -39,12 +39,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Agent, Progress, ProgressKind};
 use crate::explainer::{answer, Answer, AnswerOptions, OfferStatus, Selection};
+use crate::export::{export_saved, file_of as export_file_of};
 use crate::fixes::{apply_fix, connect_after_fix, undo_fix, AppliedFix, FixProposal};
 use crate::host::{Asks, PageAgent};
 use crate::maker::{check_map, make_map, MakeOptions};
 use crate::prompts::{EarlierTurn, OtherMap, Scope};
 use crate::step::ask_about_step;
 use crate::store::{FixStatus, MapMeta, ParentMap, SavedFix, Store, StoredMap};
+use nonio_core::export::ExportFormat;
 
 /// WebSocket close code that tells open tabs nonio stopped on purpose, so they say so instead of reconnecting.
 pub const STOPPED_CLOSE_CODE: u16 = 4000;
@@ -1172,6 +1174,26 @@ async fn api(
                 "meta": stored.meta, "map": stored.map, "answers": stored.answers, "fixes": inner.fix_states(&stored),
                 "report": report, "job": job, "failure": null, "agent": page_json(&inner.page),
             }));
+        }
+        // A container map as a C4 model to download (D36).
+        (["export"], &Method::GET) => {
+            let format = q
+                .get("format")
+                .map(String::as_str)
+                .map_or(Some(ExportFormat::Structurizr), ExportFormat::parse)
+                .ok_or_else(|| HttpError::new(StatusCode::BAD_REQUEST, "The format is structurizr or mermaid-c4."))?;
+            let text = export_saved(&inner.root, map_id, format)
+                .map_err(|e| HttpError::new(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+            let (ext, kind) = export_file_of(format);
+            let mut res = text.into_response();
+            let h = res.headers_mut();
+            h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+            h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            h.insert(
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_str(&format!("attachment; filename=\"{map_id}.{ext}\"")).map_err(internal)?,
+            );
+            return Ok(res);
         }
         // The code behind a box or arrow, or behind the notes on an answer: read and checked now, never stored.
         (["code"], &Method::GET) => {

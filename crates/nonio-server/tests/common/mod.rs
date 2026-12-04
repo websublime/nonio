@@ -45,6 +45,13 @@ pub fn copy_care_app() -> tempfile::TempDir {
     dir
 }
 
+/// A copy of the shop (apps, services and a compose file) outside any git repo.
+pub fn copy_shop() -> tempfile::TempDir {
+    let dir = tempfile::Builder::new().prefix("nonio-server-").tempdir().unwrap();
+    copy_dir(&core_fixtures().join("shop"), dir.path());
+    dir
+}
+
 /// The checker's report on `map`, with facts from nonio's own backends.
 pub fn check_map(map: &CodeMap, root: &Path) -> CheckReport {
     let files = nonio_core::repo::list_repo_files(root, nonio_core::repo::DEFAULT_IGNORE);
