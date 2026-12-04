@@ -16,7 +16,7 @@ in the code; it must be 0.
 - Client name and version:
 - Profile:
 - Repo / cwd:
-- Tools listed (8 with `nonio_listen`, or 9 with `nonio_ask` and `nonio_more`):
+- Tools listed (9 with `nonio_listen`, or 10 with `nonio_ask` and `nonio_more`):
 
 ## B to D. Maps
 
@@ -34,9 +34,11 @@ in the code; it must be 0.
 | 10 |  |  |  |  |  |  |  |  |
 | 11 |  |  |  |  |  |  |  |  |
 
-- `nonio export <id>` (Structurizr) prints and opens in Structurizr:
-- `nonio export <id> --format mermaid-c4` prints and opens in mermaid.live:
-- Only confirmed arrows in the export:
+- Map 11 in C4 notation (types, cylinders, boundaries, dotted text-only arrows, key, shopper as a person):
+- 11a **Export C4** on the page: `.dsl` and `.mmd` downloaded, open in Structurizr and mermaid.live:
+- 11b `nonio_export` from the chat (format, `repo` passed when needed):
+- 11c `nonio export <id>` and `--format mermaid-c4` in a terminal:
+- Only confirmed arrows in every export:
 
 ## E. Viewer
 
