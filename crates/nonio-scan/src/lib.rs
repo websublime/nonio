@@ -27,6 +27,7 @@ mod record;
 mod resolve;
 mod routes;
 mod spring;
+mod spring_data;
 mod tables;
 mod vue;
 mod walk;

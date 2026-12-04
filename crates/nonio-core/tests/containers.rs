@@ -63,9 +63,11 @@ fn an_arrow_to_a_database_needs_a_url_naming_it_and_table_access() {
     assert_eq!(status(&r, "stock-db"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["stock-db"].reasons);
     // The same through next/package.json: the service built from next/.
     assert_eq!(status(&r, "next-db"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["next-db"].reasons);
-    // api has SPRING_DATASOURCE_URL naming db, but the facts show no table access in the backend's code.
-    assert_eq!(r.edges["api-db"].status, Status::Unconfirmed);
-    assert!(r.edges["api-db"].reasons[0].contains("no table"), "{:?}", r.edges["api-db"].reasons);
+    // api has SPRING_DATASOURCE_URL naming db, and backend's OrderRepository (Spring Data) reads and writes `orders`.
+    assert_eq!(status(&r, "api-db"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["api-db"].reasons);
+    // web is built by compose too, but nothing in its environment names db.
+    assert_eq!(r.edges["web-db"].status, Status::Unconfirmed);
+    assert!(r.edges["web-db"].reasons[0].contains("names service db"), "{:?}", r.edges["web-db"].reasons);
     // Nothing names the cache, and a database makes no requests.
     assert_eq!(r.edges["stock-cache"].status, Status::Unconfirmed);
     assert_eq!(r.edges["db-api"].status, Status::Unconfirmed);

@@ -117,13 +117,23 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
         .resolve(&parsed)
         .unwrap_or(CodeGraph { symbols: Vec::new(), edges: Vec::new() });
     let ix = Index::new(&parsed, &graph, texts);
+    let entities: Vec<crate::spring_data::Entity> =
+        texts.iter().flat_map(|(path, text)| crate::spring_data::entities(path, text)).collect();
     texts
         .iter()
         .map(|(path, text)| {
-            let facts = match ix.files.get(path.as_str()) {
+            let mut facts = match ix.files.get(path.as_str()) {
                 Some(f) => ix.file_facts(f, text),
                 None => FileFacts { hash: hash_text(text), ..FileFacts::empty(path) },
             };
+            // Spring Data repositories read (and most write) their entity's table (D36).
+            for r in crate::spring_data::repositories(path, text, &facts.symbols) {
+                if let Some(table) = crate::spring_data::table_of(&r, &entities) {
+                    let (writes, reads) = crate::spring_data::sites(&r, &table);
+                    facts.writes.extend(writes);
+                    facts.reads.extend(reads);
+                }
+            }
             (path.clone(), facts)
         })
         .collect()

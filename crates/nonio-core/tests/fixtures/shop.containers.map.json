@@ -238,6 +238,20 @@
           "text": "\"name\": \"shop-web\""
         }
       ]
+    },
+    {
+      "id": "web-db",
+      "from": "k-web",
+      "to": "k-db",
+      "kind": "request",
+      "label": "SQL",
+      "evidence": [
+        {
+          "file": "web/package.json",
+          "line": 2,
+          "text": "\"name\": \"shop-web\""
+        }
+      ]
     }
   ],
   "absences": [],
