@@ -148,3 +148,23 @@ fn a_container_map_s_prompt_is_the_answer_prompt_with_the_container_rules_added(
     assert!(containers.contains("registering with a service registry"));
     assert!(containers.contains("`imports` when it cites the SDK's import"));
 }
+
+#[test]
+fn a_context_map_s_prompt_is_the_answer_prompt_with_the_context_rules_added() {
+    let (q, hints) =
+        ("Who uses the shop and what does it talk to?", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
+    let answer = maker_prompt_for(q, hints, Scope::Answer);
+    let context = maker_prompt_for(q, hints, Scope::Context);
+    let block = CONTEXT_RULES.join("\n");
+    assert!(context.contains(&format!("\n\n{block}\n\n")), "{context}");
+    let without = context.replace(&format!("{block}\n\n"), "");
+    let (a, c): (Vec<&str>, Vec<&str>) = (answer.lines().collect(), without.lines().collect());
+    assert_eq!(a.len(), c.len());
+    let changed: Vec<(&str, &str)> = a.iter().zip(&c).filter(|(x, y)| x != y).map(|(x, y)| (*x, *y)).collect();
+    let was: Vec<String> = changed.iter().map(|c| c.0.chars().take(20).collect()).collect();
+    assert_eq!(was, ["- It follows what ha", "- Aim for 6–8 boxes ", "- Before returning, "]);
+    assert!(changed[1].1.contains(&format!("up to {CONTEXT_MAX_NODES}")));
+    assert!(context.contains(r#"Set `"view": "context"`"#));
+    assert!(context.contains("at the `services:` line of the compose file"));
+    assert!(!context.contains("This map is a container diagram"));
+}

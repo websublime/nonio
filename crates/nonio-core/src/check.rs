@@ -1110,7 +1110,12 @@ fn container_of(n: &MapNode, side: &Side<'_>, window: usize) -> Option<Container
         return None;
     }
     let line = check_evidence(side.repo, e, window).found_at.unwrap_or(e.line);
-    let service = compose_service_at(&side.repo.text(&e.file)?, line)?;
+    let text = side.repo.text(&e.file)?;
+    // The `services:` line stands for the whole system the compose file runs: all the code under its folder.
+    if text.split('\n').nth(line.saturating_sub(1)).is_some_and(|l| l.trim_end() == "services:") {
+        return Some(Container { folder: Some(dir.to_string()), service: None });
+    }
+    let service = compose_service_at(&text, line)?;
     let s = facts.services.iter().find(|s| s.name == service)?;
     Some(Container { folder: s.build.clone(), service: Some((e.file.clone(), service)) })
 }

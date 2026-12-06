@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "question": "Who uses the shop and what does it talk to?",
+  "title": "The shop in its context",
+  "view": "context",
+  "areas": [
+    {
+      "id": "system",
+      "label": "The shop"
+    },
+    {
+      "id": "people",
+      "label": "People"
+    },
+    {
+      "id": "outside",
+      "label": "Outside systems"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "shop",
+      "area": "system",
+      "kind": "step",
+      "name": "Shop",
+      "evidence": [
+        {
+          "file": "docker-compose.yml",
+          "line": 1,
+          "text": "services:"
+        }
+      ],
+      "explain": {
+        "concept": "Sells and stocks goods."
+      }
+    },
+    {
+      "id": "shopper",
+      "area": "people",
+      "kind": "external",
+      "name": "Shopper",
+      "explain": {
+        "concept": "Someone who buys from the shop."
+      },
+      "evidence": [
+        {
+          "file": "web/src/components/OrderList.vue",
+          "line": 7,
+          "text": "fetch('/api/orders')"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "area": "outside",
+      "kind": "external",
+      "name": "Stripe (payments API)",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 9,
+          "text": "\"https://api.stripe.com/v1/charges\""
+        }
+      ]
+    },
+    {
+      "id": "resend",
+      "area": "outside",
+      "kind": "external",
+      "name": "Resend (email)",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 1,
+          "text": "from 'resend'"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "shopper-shop",
+      "from": "shopper",
+      "to": "shop",
+      "kind": "then",
+      "label": "browses and buys",
+      "evidence": [
+        {
+          "file": "web/src/components/OrderList.vue",
+          "line": 7,
+          "text": "fetch('/api/orders')"
+        }
+      ]
+    },
+    {
+      "id": "shop-stripe",
+      "from": "shop",
+      "to": "stripe",
+      "kind": "request",
+      "label": "takes payments",
+      "evidence": [
+        {
+          "file": "backend/src/main/java/com/shop/payments/PaymentClient.java",
+          "line": 9,
+          "text": "\"https://api.stripe.com/v1/charges\""
+        }
+      ]
+    },
+    {
+      "id": "shop-resend",
+      "from": "shop",
+      "to": "resend",
+      "kind": "imports",
+      "label": "sends receipts",
+      "evidence": [
+        {
+          "file": "next/lib/mail.ts",
+          "line": 1,
+          "text": "from 'resend'"
+        }
+      ]
+    }
+  ],
+  "absences": [],
+  "tour": []
+}

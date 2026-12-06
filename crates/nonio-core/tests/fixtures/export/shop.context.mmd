@@ -1,0 +1,9 @@
+C4Context
+    title Who uses the shop and what does it talk to?
+    Person(shopper, "Shopper", "Someone who buys from the shop. (text)")
+    System_Ext(stripe, "Stripe", "text")
+    System_Ext(resend, "Resend", "text")
+    System(shop, "Shop", "Sells and stocks goods. (text)")
+    Rel(shopper, shop, "browses and buys", "text")
+    Rel(shop, stripe, "takes payments", "fact")
+    Rel(shop, resend, "sends receipts", "fact")

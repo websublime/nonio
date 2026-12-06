@@ -1,4 +1,4 @@
-//! A checked container map as a C4 model other tools draw (D36): Structurizr DSL first, then Mermaid C4. Only what
+//! A checked container or context map as a C4 model other tools draw (D36): Structurizr DSL first, then Mermaid C4. Only what
 //! the check confirmed goes in, each element and relationship tagged with its proof (`fact` from the code facts,
 //! `text` from the cited lines alone; a `text` relationship is drawn dashed). Deterministic: the same map and report
 //! give the same text.
@@ -6,6 +6,9 @@
 //! Each area with boxes of its own becomes a software system holding them as containers; an `external` box is a person
 //! when it cites only screens (the entry where they act, see `is_person`), else an outside software system of its own. A name like "API (Spring Boot)" gives the container its
 //! technology.
+//!
+//! On a context map (`view: "context"`) each box that isn't `external` is a software system of the repo, drawn as one
+//! box in a system context view.
 
 use std::collections::{HashMap, HashSet};
 
@@ -31,7 +34,7 @@ impl ExportFormat {
 /// What can't be exported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportError {
-    /// Only a container map (`view: "containers"`) is a C4 model.
+    /// Only a container or context map (`view: "containers"` or `"context"`) is a C4 model.
     NotContainers,
     /// The check confirmed no box.
     Empty,
@@ -41,7 +44,7 @@ impl std::fmt::Display for ExportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotContainers => {
-                write!(f, "only a container map (view \"containers\") can be exported as a C4 model")
+                write!(f, "only a container or context map (view \"containers\" or \"context\") can be exported as a C4 model")
             }
             Self::Empty => write!(f, "the check confirmed none of the map's boxes, so there is nothing to export"),
         }
@@ -57,6 +60,9 @@ struct Element<'m> {
 }
 
 struct Model<'m> {
+    /// A context map: the repo's own software systems, each one box.
+    context: bool,
+    own: Vec<Element<'m>>,
     /// Software systems made from areas: (identifier, label, containers).
     systems: Vec<(String, String, Vec<Element<'m>>)>,
     externals: Vec<Element<'m>>,
@@ -110,9 +116,12 @@ fn ident(id: &str, used: &mut HashSet<String>) -> String {
 }
 
 fn model<'m>(map: &'m CodeMap, report: &CheckReport) -> Result<Model<'m>, ExportError> {
-    if map.view != Some(View::Containers) {
-        return Err(ExportError::NotContainers);
-    }
+    let context = match map.view {
+        Some(View::Containers) => false,
+        Some(View::Context) => true,
+        _ => return Err(ExportError::NotContainers),
+    };
+    let mut own = Vec::new();
     let mut used = HashSet::new();
     let mut by_node: HashMap<&str, String> = HashMap::new();
     let mut systems: Vec<(String, String, Vec<Element<'m>>)> = Vec::new();
@@ -127,6 +136,10 @@ fn model<'m>(map: &'m CodeMap, report: &CheckReport) -> Result<Model<'m>, Export
         by_node.insert(n.id.as_str(), e.ident.clone());
         if n.kind == NodeKind::External {
             externals.push(e);
+            continue;
+        }
+        if context {
+            own.push(e);
             continue;
         }
         match systems.iter_mut().find(|s| s.1 == n.area) {
@@ -154,7 +167,7 @@ fn model<'m>(map: &'m CodeMap, report: &CheckReport) -> Result<Model<'m>, Export
             Some((by_node.get(e.from.as_str())?.clone(), by_node.get(e.to.as_str())?.clone(), e, proof))
         })
         .collect();
-    Ok(Model { systems, externals, relations })
+    Ok(Model { context, own, systems, externals, relations })
 }
 
 /// Text inside double quotes: no quotes or line breaks.
@@ -200,6 +213,15 @@ fn structurizr(map: &CodeMap, m: &Model<'_>) -> String {
             e.proof
         ));
     }
+    for e in &m.own {
+        o.push(format!(
+            "        {} = softwareSystem \"{}\" \"{}\" {{\n            tags \"nonio:{}\"\n        }}",
+            e.ident,
+            q(&e.name),
+            description(e.node),
+            e.proof
+        ));
+    }
     for (id, label, containers) in &m.systems {
         o.push(format!("        {id} = softwareSystem \"{}\" {{", q(label)));
         for c in containers {
@@ -230,6 +252,10 @@ fn structurizr(map: &CodeMap, m: &Model<'_>) -> String {
     for (id, _, _) in &m.systems {
         o.push(format!("        container {id} \"{id}_containers\" {{\n            include *\n            autolayout lr\n        }}"));
     }
+    for e in &m.own {
+        let id = &e.ident;
+        o.push(format!("        systemContext {id} \"{id}_context\" {{\n            include *\n            autolayout lr\n        }}"));
+    }
     o.push("        styles {".into());
     o.push("            element \"Database\" {\n                shape cylinder\n            }".into());
     o.push("            relationship \"nonio:text\" {\n                style dashed\n            }".into());
@@ -248,10 +274,14 @@ fn mermaid(map: &CodeMap, m: &Model<'_>) -> String {
             format!("{d} ({})", e.proof)
         }
     };
-    let mut o = vec!["C4Container".to_string(), format!("    title {}", q(&map.question))];
+    let kind = if m.context { "C4Context" } else { "C4Container" };
+    let mut o = vec![kind.to_string(), format!("    title {}", q(&map.question))];
     for e in &m.externals {
         let shape = if is_person(e.node) { "Person" } else { "System_Ext" };
         o.push(format!("    {shape}({}, \"{}\", \"{}\")", e.ident, q(&e.name), descr(e)));
+    }
+    for e in &m.own {
+        o.push(format!("    System({}, \"{}\", \"{}\")", e.ident, q(&e.name), descr(e)));
     }
     for (id, label, containers) in &m.systems {
         o.push(format!("    System_Boundary({id}, \"{}\") {{", q(label)));
