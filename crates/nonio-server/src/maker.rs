@@ -9,9 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nonio_core::base::resolve_commit;
+use nonio_core::check::{check_roots, OtherRoot};
 use nonio_core::edit::{patch_map, MapPatch};
 use nonio_core::repo::{list_repo_files, DEFAULT_IGNORE};
-use nonio_core::{check, parse_map, settled_proposals, CheckOptions, CheckReport, CodeMap, ParseResult};
+use nonio_core::roots::{load_roots, root_states};
+use nonio_core::{parse_map, settled_proposals, CheckOptions, CheckReport, CodeMap, ParseResult};
 use nonio_scan::Scanner;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -123,7 +125,26 @@ fn pinned(parsed: ParseResult, root: &Path) -> ParseResult {
 /// The checker's report, with facts from every backend.
 pub fn check_map(map: &CodeMap, root: &Path) -> Result<CheckReport, MakeError> {
     let scanner = Scanner::new(root, list_repo_files(root, DEFAULT_IGNORE));
-    check(map, root, &scanner, &CheckOptions::default()).map_err(|e| MakeError::Io(e.to_string()))
+    // The map's other roots (D20), from .nonio/roots.json, where they can be read now. A root that can't is reported
+    // on each claim that cites it.
+    let wanted: Vec<&str> = map.roots.iter().flatten().skip(1).map(|r| r.id.as_str()).collect();
+    let here: Vec<(String, PathBuf, Scanner)> = if wanted.is_empty() {
+        Vec::new()
+    } else {
+        let declared = load_roots(root).unwrap_or_default();
+        let declared: Vec<_> = declared.into_iter().filter(|d| wanted.contains(&d.id.as_str())).collect();
+        root_states(root, &declared)
+            .into_iter()
+            .filter(|s| s.problem.is_none())
+            .map(|s| {
+                let scanner = Scanner::new(&s.dir, list_repo_files(&s.dir, DEFAULT_IGNORE));
+                (s.id, s.dir, scanner)
+            })
+            .collect()
+    };
+    let others: Vec<OtherRoot> =
+        here.iter().map(|(id, dir, scanner)| OtherRoot { id, dir, extractor: scanner }).collect();
+    check_roots(map, root, &scanner, &others, &CheckOptions::default()).map_err(|e| MakeError::Io(e.to_string()))
 }
 
 /// What the check sends back: claims it couldn't confirm, and proposals the code shows were misread.

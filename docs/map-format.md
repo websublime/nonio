@@ -68,8 +68,8 @@ that root's id and `:`, as in `api:src/orders/OrderController.java` or
 without `:`, and each id is used once. On a map of a change, a root after the first carries its own `since`, which a
 `removed` claim in that root needs; the first root's is the map's own `since`.
 
-This version of the checker reads only the home root: a box or arrow citing another root is unconfirmed, with the
-reason that this version reads only the map's first root.
+The other roots are the ones declared in `.nonio/roots.json` ([The `.nonio/` folder](nonio-folder.md#other-repos)),
+by the same ids. See [Several roots](checker.md#several-roots) for how the checker reads them.
 
 ## Area
 

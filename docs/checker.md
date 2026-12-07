@@ -114,6 +114,17 @@ result says how many files were searched and where the matches are.
 - When the agent proposes something the code already has, nonio sends it back: either it is drawn as code that
   exists, or it is dropped.
 
+## Several roots
+
+On a map that reads more than one repo (D20), each box is checked in the root its code is in, with that root's facts,
+as if the map were of that root alone, and so is each arrow whose evidence and both ends are in one root. A reason
+from another root starts with its id (`api: src/email/send.ts:1: …`), and so do its evidence files. A root after the
+first is compared with its own `since`. Gaps, screens and pages are read in the home root.
+
+What no one root can prove is unconfirmed, with a reason: a box citing code in two roots, an arrow between roots (this
+version doesn't prove those yet), and any claim in a root that isn't declared in `.nonio/roots.json` or can't be read
+(not cloned yet, or no folder at its `path`).
+
 ## What the agent sees
 
 When a map is handed in, nonio checks it and sends back every unconfirmed claim with its reasons ("the code has no

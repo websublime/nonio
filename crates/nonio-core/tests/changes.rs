@@ -339,3 +339,33 @@ fn line_diff_is_empty_for_the_same_text_and_gives_up_on_texts_too_long_to_compar
     let long = |seed: &str| (0..1100).map(|i| format!("{seed}{i}")).collect::<Vec<_>>().join("\n");
     assert_eq!(line_diff(&long("x"), &long("y"), 2, 60), None);
 }
+
+#[test]
+fn a_root_after_the_first_is_compared_with_its_own_since() {
+    let (api, first) = committed_app();
+    change(api.path());
+    let map = change_map(None, |m| {
+        m["roots"] = json!([{ "id": "web" }, { "id": "api", "since": first }]);
+        for id in ["j1", "l1"] {
+            let n = item(m, "nodes", id);
+            n["symbol"] = json!(format!("api:{}", n["symbol"].as_str().unwrap()));
+            n["evidence"][0]["file"] = json!(format!("api:{}", n["evidence"][0]["file"].as_str().unwrap()));
+        }
+        for id in ["ej", "el"] {
+            let e = item(m, "edges", id);
+            e["evidence"][0]["file"] = json!(format!("api:{}", e["evidence"][0]["file"].as_str().unwrap()));
+        }
+    });
+    let (home, facts, api_facts) = (app(), extractor(&app()), extractor(api.path()));
+    let others = [nonio_core::check::OtherRoot { id: "api", dir: api.path(), extractor: &api_facts }];
+    let r = nonio_core::check::check_roots(&map, &home, &facts, &others, &nonio_core::CheckOptions::default()).unwrap();
+    let kind = |id: &str| r.nodes[id].change.as_ref().map(|c| c.kind);
+    assert_eq!(r.nodes["j1"].status, Status::Confirmed, "{:?}", r.nodes["j1"].reasons);
+    assert_eq!(kind("j1"), Some(nonio_core::check::ChangeKind::Removed));
+    assert_eq!(r.nodes["l1"].status, Status::Confirmed, "{:?}", r.nodes["l1"].reasons);
+    assert_eq!(kind("l1"), Some(nonio_core::check::ChangeKind::Added));
+    // The first root has no `since`: its claims are just checked, and the map still counts the changes.
+    assert_eq!(kind("s4"), None);
+    assert!(r.summary.changes.is_some());
+    assert!(r.since.is_none());
+}

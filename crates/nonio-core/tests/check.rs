@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use nonio_core::check::{ProposalCount, Summary, TourCheck, TourStatus};
+use nonio_core::check::{check_roots, OtherRoot, ProposalCount, Summary, TourCheck, TourStatus};
 use nonio_core::format::parse_map;
 use nonio_core::screens::ScreenStatus;
 use nonio_core::{Proof, Status};
@@ -227,16 +227,76 @@ fn blank_cited_text_proves_nothing() {
     assert_eq!(run(&map, &app()).nodes["u3"].reasons, vec!["src/email/send.ts:1: the cited text is blank"]);
 }
 
-#[test]
-fn a_claim_in_another_root_is_not_checked_yet_and_says_so() {
-    let map = variant(|m| {
+/// The care map with the automations (u1, u2, u3 and the arrows between them) in a second root, "api".
+fn two_roots(edit: impl FnOnce(&mut serde_json::Value)) -> nonio_core::CodeMap {
+    variant(|m| {
         m["roots"] = json!([{ "id": "web" }, { "id": "api" }]);
-        item(m, "nodes", "u3")["evidence"][0]["file"] = json!("api:src/email/send.ts");
-    });
-    let report = run(&map, &app());
-    let r = &report.nodes["u3"];
-    assert_eq!(r.status, Status::Unconfirmed);
-    assert_eq!(r.reasons, vec!["this version of nonio reads only the map's first root, not root \"api\""]);
-    // The rest of the map is still checked in the first root.
+        for id in ["u1", "u2", "u3"] {
+            let n = item(m, "nodes", id);
+            n["symbol"] = json!(format!("api:{}", n["symbol"].as_str().unwrap()));
+            n["evidence"][0]["file"] = json!(format!("api:{}", n["evidence"][0]["file"].as_str().unwrap()));
+        }
+        for id in ["eu12", "eu23"] {
+            let e = item(m, "edges", id);
+            e["evidence"][0]["file"] = json!(format!("api:{}", e["evidence"][0]["file"].as_str().unwrap()));
+        }
+        edit(m);
+    })
+}
+
+fn run_with_api(map: &nonio_core::CodeMap, api: Option<&std::path::Path>) -> nonio_core::CheckReport {
+    let (home, facts) = (app(), extractor(&app()));
+    let api_facts = api.map(extractor);
+    let others: Vec<OtherRoot> =
+        api.iter().zip(api_facts.iter()).map(|(dir, f)| OtherRoot { id: "api", dir, extractor: f }).collect();
+    check_roots(map, &home, &facts, &others, &nonio_core::CheckOptions::default()).unwrap()
+}
+
+#[test]
+fn each_claim_is_checked_in_its_own_root_against_that_root_s_facts() {
+    let api = copy_app();
+    let report = run_with_api(&two_roots(|_| {}), Some(api.path()));
+    for id in ["u1", "u2", "u3"] {
+        assert_eq!((report.nodes[id].status, report.nodes[id].proof), (Status::Confirmed, Some(Proof::Fact)), "{id}");
+    }
+    let e = &report.edges["eu12"];
+    assert_eq!((e.status, e.proof), (Status::Confirmed, Some(Proof::Fact)));
+    assert_eq!(e.evidence[0].file, "api:src/automations/evaluate.ts");
+    // The nightly job is in the first root and calls into "api": no one root proves that yet.
+    assert_eq!(report.edges["ej"].reasons, vec!["this version of nonio doesn't yet prove an arrow between roots"]);
+    // The rest of the map still holds, in the map's order.
+    assert_eq!(report.edges.get_index(5).unwrap().0, "ej");
+    assert_eq!(
+        report.summary,
+        Summary { claims: 15, confirmed: 14, unconfirmed: 1, proposals: ProposalCount::default(), changes: None }
+    );
+}
+
+#[test]
+fn a_claim_that_fails_in_another_root_says_which_root() {
+    let api = copy_app();
+    let map = two_roots(|m| item(m, "nodes", "u3")["evidence"][0]["text"] = json!("sendSms("));
+    assert_eq!(
+        run_with_api(&map, Some(api.path())).nodes["u3"].reasons,
+        vec!["api: src/email/send.ts:1: \"sendSms(\" isn't on line 1 or near it"]
+    );
+}
+
+#[test]
+fn a_root_that_is_not_here_fails_its_claims_and_says_how_to_get_it() {
+    let report = run_with_api(&two_roots(|_| {}), None);
+    let why = "root \"api\" isn't here to read: declare it in .nonio/roots.json and run `nonio roots update`";
+    assert_eq!(report.nodes["u1"].reasons, vec![why]);
+    assert_eq!(report.edges["eu12"].reasons, vec![why]);
     assert_eq!(report.nodes["s4"].status, Status::Confirmed);
+}
+
+#[test]
+fn a_box_citing_two_roots_is_not_confirmed() {
+    let api = copy_app();
+    let map = two_roots(|m| item(m, "nodes", "u3")["symbol"] = json!("src/email/send.ts#sendEmail"));
+    assert_eq!(
+        run_with_api(&map, Some(api.path())).nodes["u3"].reasons,
+        vec!["a box cites code in more than one root"]
+    );
 }
