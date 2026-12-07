@@ -9,6 +9,7 @@ pub mod edit;
 pub mod export;
 pub mod format;
 pub mod repo;
+pub mod roots;
 pub mod screens;
 
 pub use check::{check, settled_proposals, CheckOptions, CheckReport, ClaimCheck, Proof, Status};

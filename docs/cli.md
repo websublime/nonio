@@ -3,6 +3,7 @@
 ```
 nonio mcp           run as an MCP server over stdio (your agent starts it)
 nonio export <map>  check a container map and print it as a C4 model
+nonio roots [update [<id>]]  list the other repos maps can read, or clone and fetch them
 nonio --version     print the version
 nonio --help        print the help
 ```
@@ -38,6 +39,22 @@ Mermaid C4 (`mermaid-c4`, or `mermaid`). `<map>` is a path to a map file, or the
 
 Exit codes: `0` printed, `1` the map can't be read, isn't valid, isn't a container map, or has no confirmed box, `2`
 a usage error. See [Containers and C4](containers-and-c4.md).
+
+## `nonio roots`
+
+```sh
+nonio roots [list] [--repo <dir>]
+nonio roots update [<id>] [--repo <dir>]
+```
+
+Lists the other repos declared in `<repo>/.nonio/roots.json` (D20): where each is read from, whether it is your clone
+or one nonio made, and the commit checked out there. `update` clones each root declared with only a `remote` into
+`.nonio/repos/<id>`, one commit deep, at its `ref` or the remote's default branch, or fetches it again; with `<id>`,
+only that root. It uses your own git and credentials, and never asks for a password (a remote that needs one fails
+with git's message). A root with a `path` is your clone: nonio reads it as it is and never fetches or checks out there.
+
+Exit codes: `0` every root can be read (or was fetched), `1` `roots.json` isn't valid, a root can't be read, or a
+fetch failed, `2` a usage error. See [The `.nonio/` folder](nonio-folder.md#other-repos).
 
 ## Environment variables
 
