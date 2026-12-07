@@ -115,3 +115,66 @@ fn an_arrow_to_an_outside_system_is_a_fact_at_a_request_to_its_host_or_the_impor
         r.edges["web-stripe"].reasons
     );
 }
+
+// Several roots (D20, Q12): the shop with its backend in a repo of its own.
+
+fn copy(from: &std::path::Path, to: &std::path::Path) {
+    for f in files(from) {
+        let target = to.join(&f);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(from.join(&f), target).unwrap();
+    }
+}
+
+/// The shop without `backend/`, and `backend/` as a repo of its own, with the map's containers that matter here.
+fn split_report() -> nonio_core::CheckReport {
+    let shop = fixtures().join("shop");
+    let (web, api) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy(&shop, web.path());
+    std::fs::remove_dir_all(web.path().join("backend")).unwrap();
+    copy(&shop.join("backend"), api.path());
+    let mut m = json("shop.containers.map.json");
+    m["roots"] = serde_json::json!([{ "id": "web" }, { "id": "api" }]);
+    let keep = ["k-web", "k-api", "k-next", "k-nuxt"];
+    m["nodes"].as_array_mut().unwrap().retain(|n| keep.contains(&n["id"].as_str().unwrap()));
+    let edges = ["web-api", "next-api", "api-web", "web-nuxt"];
+    m["edges"].as_array_mut().unwrap().retain(|e| edges.contains(&e["id"].as_str().unwrap()));
+    m["tour"] = serde_json::json!([]);
+    for n in m["nodes"].as_array_mut().unwrap().iter_mut().filter(|n| n["id"] == "k-api") {
+        n["evidence"][0]["file"] = serde_json::json!("api:build.gradle.kts");
+    }
+    for e in m["edges"].as_array_mut().unwrap().iter_mut().filter(|e| e["id"] == "api-web") {
+        e["evidence"][0]["file"] = serde_json::json!("api:build.gradle.kts");
+    }
+    let map = load(&m);
+    let (ws, xs) = (
+        nonio_scan::Scanner::new(web.path(), files(web.path())),
+        nonio_scan::Scanner::new(api.path(), files(api.path())),
+    );
+    let others = [nonio_core::check::OtherRoot { id: "api", dir: api.path(), extractor: &xs }];
+    nonio_core::check::check_roots(&map, web.path(), &ws, &others, &nonio_core::CheckOptions::default()).unwrap()
+}
+
+#[test]
+fn a_request_from_one_repo_reaches_a_container_in_another() {
+    let r = split_report();
+    assert!(r.nodes.values().all(|n| n.status == Status::Confirmed), "{:?}", r.nodes);
+    assert_eq!(status(&r, "web-api"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["web-api"].reasons);
+    assert_eq!(status(&r, "next-api"), (Status::Confirmed, Some(Proof::Fact)), "{:?}", r.edges["next-api"].reasons);
+    assert_eq!(
+        r.edges["api-web"].reasons,
+        vec!["no request from api:k-api matches a route of k-web"],
+        "the backend makes no request to the web app"
+    );
+}
+
+#[test]
+fn a_path_that_matches_routes_in_two_repos_proves_nothing() {
+    let r = split_report();
+    // fetch(`/api/orders/${id}`) matches nuxt's orders/[id].get.ts here and OrderController.get in the backend's repo.
+    assert_eq!(r.edges["web-nuxt"].status, Status::Unconfirmed);
+    assert_eq!(
+        r.edges["web-nuxt"].reasons,
+        vec!["the requests from k-web that match a route of k-nuxt also match a route elsewhere, in this repo or another"]
+    );
+}

@@ -245,8 +245,9 @@ fn two_roots(edit: impl FnOnce(&mut serde_json::Value)) -> nonio_core::CodeMap {
 }
 
 fn run_with_api(map: &nonio_core::CodeMap, api: Option<&std::path::Path>) -> nonio_core::CheckReport {
-    let (home, facts) = (app(), extractor(&app()));
-    let api_facts = api.map(extractor);
+    // Live facts: reading every root's routes reads files the recording doesn't have.
+    let (home, facts) = (app(), nonio_scan::OxcExtractor::new(app()));
+    let api_facts = api.map(nonio_scan::OxcExtractor::new);
     let others: Vec<OtherRoot> =
         api.iter().zip(api_facts.iter()).map(|(dir, f)| OtherRoot { id: "api", dir, extractor: f }).collect();
     check_roots(map, &home, &facts, &others, &nonio_core::CheckOptions::default()).unwrap()
@@ -255,6 +256,8 @@ fn run_with_api(map: &nonio_core::CodeMap, api: Option<&std::path::Path>) -> non
 #[test]
 fn each_claim_is_checked_in_its_own_root_against_that_root_s_facts() {
     let api = copy_app();
+    // The server isn't in "api", so the button's request in the first root still finds only its own route.
+    std::fs::remove_file(api.path().join("src/server/routes.ts")).unwrap();
     let report = run_with_api(&two_roots(|_| {}), Some(api.path()));
     for id in ["u1", "u2", "u3"] {
         assert_eq!((report.nodes[id].status, report.nodes[id].proof), (Status::Confirmed, Some(Proof::Fact)), "{id}");
@@ -262,8 +265,12 @@ fn each_claim_is_checked_in_its_own_root_against_that_root_s_facts() {
     let e = &report.edges["eu12"];
     assert_eq!((e.status, e.proof), (Status::Confirmed, Some(Proof::Fact)));
     assert_eq!(e.evidence[0].file, "api:src/automations/evaluate.ts");
-    // The nightly job is in the first root and calls into "api": no one root proves that yet.
-    assert_eq!(report.edges["ej"].reasons, vec!["this version of nonio doesn't yet prove an arrow between roots"]);
+    assert_eq!(report.edges["e12"].status, Status::Confirmed, "{:?}", report.edges["e12"].reasons);
+    // The nightly job is in the first root and calls into "api": a call can't cross repos.
+    assert_eq!(
+        report.edges["ej"].reasons,
+        vec!["a calls arrow can't go from one repo to another: code in two repos talks through requests"]
+    );
     // The rest of the map still holds, in the map's order.
     assert_eq!(report.edges.get_index(5).unwrap().0, "ej");
     assert_eq!(
@@ -298,5 +305,68 @@ fn a_box_citing_two_roots_is_not_confirmed() {
     assert_eq!(
         run_with_api(&map, Some(api.path())).nodes["u3"].reasons,
         vec!["a box cites code in more than one root"]
+    );
+}
+
+/// The care map with the server (s2, s3, s4 and the arrows between them) in a second root, "api".
+fn server_in_api(map: impl FnOnce(&mut serde_json::Value)) -> nonio_core::CodeMap {
+    variant(|m| {
+        m["roots"] = json!([{ "id": "web" }, { "id": "api" }]);
+        for id in ["s2", "s3", "s4"] {
+            let n = item(m, "nodes", id);
+            if n["symbol"].is_string() {
+                n["symbol"] = json!(format!("api:{}", n["symbol"].as_str().unwrap()));
+            }
+            n["evidence"][0]["file"] = json!(format!("api:{}", n["evidence"][0]["file"].as_str().unwrap()));
+        }
+        for id in ["e23", "e34"] {
+            let e = item(m, "edges", id);
+            e["evidence"][0]["file"] = json!(format!("api:{}", e["evidence"][0]["file"].as_str().unwrap()));
+        }
+        map(m);
+    })
+}
+
+fn run_split(map: &nonio_core::CodeMap, home: &std::path::Path, api: &std::path::Path) -> nonio_core::CheckReport {
+    let (hx, ax) = (nonio_scan::OxcExtractor::new(home), nonio_scan::OxcExtractor::new(api));
+    let others = [OtherRoot { id: "api", dir: api, extractor: &ax }];
+    check_roots(map, home, &hx, &others, &nonio_core::CheckOptions::default()).unwrap()
+}
+
+#[test]
+fn a_request_from_one_repo_reaches_its_route_handler_in_another() {
+    let (web, api) = (copy_app(), copy_app());
+    std::fs::remove_file(web.path().join("src/server/routes.ts")).unwrap();
+    let r = run_split(&server_in_api(|_| {}), web.path(), api.path());
+    let e = &r.edges["e12"];
+    assert_eq!((e.status, e.proof), (Status::Confirmed, Some(Proof::Fact)), "{:?}", e.reasons);
+    assert_eq!(r.edges["e23"].status, Status::Confirmed);
+    // Pointed at a box in "api" that handles no such route, it fails.
+    let wrong = server_in_api(|m| item(m, "edges", "e12")["to"] = json!("s3"));
+    assert_eq!(
+        run_split(&wrong, web.path(), api.path()).edges["e12"].reasons,
+        vec!["no request from s1 matches a route of api:s3"]
+    );
+}
+
+#[test]
+fn a_path_both_repos_route_proves_nothing() {
+    // The web repo still has its own copy of the route.
+    let (web, api) = (copy_app(), copy_app());
+    let r = run_split(&server_in_api(|_| {}), web.path(), api.path());
+    assert_eq!(
+        r.edges["e12"].reasons,
+        vec!["the requests from s1 that match a route of api:s2 also match a route elsewhere, in this repo or another"]
+    );
+}
+
+#[test]
+fn a_request_inside_one_repo_whose_path_another_repo_also_routes_proves_nothing() {
+    // "api" has its own copy of the convert route, so the button's request could be going to either repo.
+    let api = copy_app();
+    let report = run_with_api(&two_roots(|_| {}), Some(api.path()));
+    assert_eq!(
+        report.edges["e12"].reasons,
+        vec!["the requests from s1 that match a route of s2 also match a route elsewhere, in this repo or another"]
     );
 }
