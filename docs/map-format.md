@@ -57,7 +57,19 @@ A map of one repo is the same JSON as the original `illuminate` map (D22), whose
 | `since` | string | A map of a change: the commit, branch or tag to compare with (`HEAD`, `HEAD~1`, …) |
 | `pages` | [Page] | Pages for wireframes |
 | `commit` | string or `null` | The commit the map was made at, when known |
-| `roots` | [Root] | The code roots (`id`, `commit`); absent for a map of one implicit root. This version accepts exactly one (D19) |
+| `roots` | [Root] | The code roots, at most 8 (`id`, `commit`, and `since` on a root after the first); absent for a map of one implicit root. See [Several roots](#several-roots) |
+
+## Several roots
+
+A map can read more than one repo (D20). The first root in `roots` is the home root, the repo nonio runs in; a path
+with no prefix is in it, so a map of one root reads as it always did. A path or symbol in any other root starts with
+that root's id and `:`, as in `api:src/orders/OrderController.java` or
+`api:src/orders/OrderController.java#OrderController.list`. Ids of roots after the first are at least 2 characters,
+without `:`, and each id is used once. On a map of a change, a root after the first carries its own `since`, which a
+`removed` claim in that root needs; the first root's is the map's own `since`.
+
+This version of the checker reads only the home root: a box or arrow citing another root is unconfirmed, with the
+reason that this version reads only the map's first root.
 
 ## Area
 

@@ -226,3 +226,17 @@ fn blank_cited_text_proves_nothing() {
     let map = variant(|m| item(m, "nodes", "u3")["evidence"][0]["text"] = json!("   "));
     assert_eq!(run(&map, &app()).nodes["u3"].reasons, vec!["src/email/send.ts:1: the cited text is blank"]);
 }
+
+#[test]
+fn a_claim_in_another_root_is_not_checked_yet_and_says_so() {
+    let map = variant(|m| {
+        m["roots"] = json!([{ "id": "web" }, { "id": "api" }]);
+        item(m, "nodes", "u3")["evidence"][0]["file"] = json!("api:src/email/send.ts");
+    });
+    let report = run(&map, &app());
+    let r = &report.nodes["u3"];
+    assert_eq!(r.status, Status::Unconfirmed);
+    assert_eq!(r.reasons, vec!["this version of nonio reads only the map's first root, not root \"api\""]);
+    // The rest of the map is still checked in the first root.
+    assert_eq!(report.nodes["s4"].status, Status::Confirmed);
+}
