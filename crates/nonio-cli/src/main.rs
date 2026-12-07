@@ -1,6 +1,7 @@
 //! The nonio command.
 //!   nonio mcp           run as an MCP server over stdio (the agent starts it; D29)
 //!   nonio export <map>  check a container map and print it as a C4 model (D36)
+//!   nonio roots [update [<id>]]  list the other repos declared in .nonio/roots.json, or clone and fetch them (D20)
 //! Options: --repo <dir> (default: the host's project folder, else the current one unless it is the plugin's own)
 //!          --port <n> (default 4317)
 //!          --format structurizr|mermaid-c4 (export; default structurizr)
@@ -34,6 +35,9 @@ const HELP: &str = "nonio: interactive maps of how your code works, checked agai
   nonio export <map>  check a container map and print it as a C4 model: Structurizr DSL,
                       or Mermaid C4 with --format mermaid-c4. <map> is a map file, or the
                       id of a map in .nonio/maps
+  nonio roots         list the other repos this one's maps can read (.nonio/roots.json)
+  nonio roots update [<id>]
+                      clone, or fetch again, the roots declared with only a remote
 
 Options: --repo <dir>  --port <n>  --format structurizr|mermaid-c4
 Add it to your agent, for example:  claude mcp add --scope user nonio -- nonio mcp";
@@ -41,6 +45,7 @@ Add it to your agent, for example:  claude mcp add --scope user nonio -- nonio m
 struct Args {
     command: Option<String>,
     target: Option<String>,
+    id: Option<String>,
     format: Option<String>,
     repo: Option<PathBuf>,
     port: u16,
@@ -49,7 +54,16 @@ struct Args {
 }
 
 fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Args, String> {
-    let mut a = Args { command: None, target: None, format: None, repo: None, port: PORT, help: false, version: false };
+    let mut a = Args {
+        command: None,
+        target: None,
+        id: None,
+        format: None,
+        repo: None,
+        port: PORT,
+        help: false,
+        version: false,
+    };
     let mut it = argv.into_iter();
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -64,6 +78,10 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Args, String> {
             _ if x.starts_with('-') => return Err(format!("Unknown option {x}")),
             _ if a.command.is_none() => a.command = Some(x),
             _ if a.command.as_deref() == Some("export") && a.target.is_none() => a.target = Some(x),
+            _ if a.command.as_deref() == Some("roots") && a.target.is_none() => a.target = Some(x),
+            _ if a.command.as_deref() == Some("roots") && a.target.as_deref() == Some("update") && a.id.is_none() => {
+                a.id = Some(x)
+            }
             _ => return Err(format!("Unexpected {x}")),
         }
     }
@@ -85,6 +103,7 @@ fn main() -> ExitCode {
     match args.command.as_deref() {
         Some("mcp") if !args.help => run_mcp(args),
         Some("export") if !args.help => run_export(args),
+        Some("roots") if !args.help => run_roots(args),
         Some(other) if !args.help => {
             eprintln!("Unknown command {other}.\n\n{HELP}");
             ExitCode::from(2)
@@ -139,6 +158,64 @@ fn run_export(args: Args) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => fail(e.to_string(), 1),
+    }
+}
+
+fn run_roots(args: Args) -> ExitCode {
+    use nonio_core::roots::{load_roots, root_states, update_root, Updated, ROOTS_FILE};
+    let fail = |e: String, code: u8| {
+        eprintln!("nonio roots: {e}");
+        ExitCode::from(code)
+    };
+    let update = match args.target.as_deref() {
+        None | Some("list") => false,
+        Some("update") => true,
+        Some(other) => return fail(format!("unknown subcommand {other}: use list or update"), 2),
+    };
+    let home = args.repo.or_else(|| std::env::current_dir().ok()).unwrap_or_else(|| PathBuf::from("."));
+    let roots = match load_roots(&home) {
+        Ok(r) => r,
+        Err(problems) => return fail(problems.join("\n"), 1),
+    };
+    if roots.is_empty() {
+        println!("No other roots: maps read only this repo. Declare others in {ROOTS_FILE}.");
+        return ExitCode::SUCCESS;
+    }
+    if let Some(id) = &args.id {
+        if !roots.iter().any(|r| &r.id == id) {
+            return fail(format!("{ROOTS_FILE} has no root \"{id}\""), 1);
+        }
+    }
+    let mut failed = false;
+    if update {
+        for r in roots.iter().filter(|r| args.id.as_ref().is_none_or(|id| &r.id == id)) {
+            match update_root(&home, r) {
+                Ok(Updated::Fetched(c)) => println!("{}: at {}", r.id, &c[..c.len().min(12)]),
+                Ok(Updated::ReadAsIs) => println!("{}: your clone, read as it is (nonio doesn't fetch it)", r.id),
+                Err(e) => {
+                    failed = true;
+                    eprintln!("{}: {e}", r.id);
+                }
+            }
+        }
+    } else {
+        for s in root_states(&home, &roots) {
+            let how = if s.cloned_by_nonio { "cloned by nonio" } else { "your clone" };
+            let at = match (&s.problem, &s.commit) {
+                (Some(p), _) => {
+                    failed = true;
+                    p.clone()
+                }
+                (None, Some(c)) => format!("at {}", &c[..c.len().min(12)]),
+                (None, None) => "not a git repo".to_string(),
+            };
+            println!("{}  {}  ({how})  {at}", s.id, s.dir.display());
+        }
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

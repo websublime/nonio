@@ -153,7 +153,7 @@ impl Store {
         let ignore = self.base.join(".gitignore");
         // Maps are worth committing; scratch output is not.
         if !ignore.exists() {
-            fs::write(&ignore, "fixes/\nws-modules/\n").map_err(|e| written(&ignore, e))?;
+            fs::write(&ignore, "fixes/\nws-modules/\nrepos/\n").map_err(|e| written(&ignore, e))?;
         }
         Ok(())
     }

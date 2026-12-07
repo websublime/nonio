@@ -44,7 +44,7 @@ fn saves_under_dot_nonio_and_reads_back_what_it_saved() {
     let store = Store::new(root.path());
     store.save(&stored("welcome-email", "2026-11-27T11:00:00Z")).unwrap();
     assert!(root.path().join(".nonio/maps/welcome-email.json").exists());
-    assert_eq!(fs::read_to_string(root.path().join(".nonio/.gitignore")).unwrap(), "fixes/\nws-modules/\n");
+    assert_eq!(fs::read_to_string(root.path().join(".nonio/.gitignore")).unwrap(), "fixes/\nws-modules/\nrepos/\n");
     assert_eq!(store.get("welcome-email"), Some(stored("welcome-email", "2026-11-27T11:00:00Z")));
     assert!(!root.path().join(".nonio/maps/welcome-email.json.tmp").exists());
 }
