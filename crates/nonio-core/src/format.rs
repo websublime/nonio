@@ -219,9 +219,9 @@ pub struct TourStop {
     pub ask: Option<Vec<String>>,
 }
 
-/// Most roots a map may name in this version. Several roots come with the `<root>:<path>` paths, per-root `since`
-/// and the rule that links requests across roots (Q12), none of which exist yet.
-pub const MAX_ROOTS: usize = 1;
+/// Most roots a map may name (D20). The first is the repo nonio runs in; a path in another one is written
+/// `<root>:<path>` (`api:src/orders.ts`).
+pub const MAX_ROOTS: usize = 8;
 
 /// One code root of a map: a repo or checkout, and the commit it was read at, when known.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +230,20 @@ pub struct Root {
     /// `Some(None)` is an explicit `null`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<Option<String>>,
+    /// On a map of a change, the commit this root is compared with. The first root's is the map's own `since`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+}
+
+/// The root a path or symbol is in, and the path inside it (D20). A path with no prefix, or whose prefix names no
+/// root after the first, is in the first root (`None`).
+pub fn split_root<'p>(roots: Option<&[Root]>, path: &'p str) -> (Option<&'p str>, &'p str) {
+    if let Some((id, rest)) = path.split_once(':') {
+        if roots.is_some_and(|r| r.iter().skip(1).any(|x| x.id == id)) {
+            return (Some(id), rest);
+        }
+    }
+    (None, path)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -592,16 +606,46 @@ fn root(v: &mut V, x: &Value, path: &str) -> Option<Root> {
     let o = v.object(x, path)?;
     let id = field!(v, o, path, "id", required "string", |x, p| v.id(x, &p));
     let commit = field!(v, o, path, "commit", optional, |x, p| nullable_string(v, x, &p));
-    Some(Root { id: id?, commit: commit? })
+    let since = field!(v, o, path, "since", optional, |x, p| git_ref(v, x, &p));
+    Some(Root { id: id?, commit: commit?, since: since? })
 }
 
 fn roots(v: &mut V, x: &Value, path: &str) -> Option<Vec<Root>> {
     let list = v.array(x, path, 1, usize::MAX, root)?;
     if list.len() > MAX_ROOTS {
-        v.push(path, format!("this version reads maps of at most {MAX_ROOTS} root"));
+        v.push(path, format!("a map reads at most {MAX_ROOTS} roots"));
         return None;
     }
-    Some(list)
+    let mut ok = true;
+    for (i, r) in list.iter().enumerate() {
+        if list[..i].iter().any(|x| x.id == r.id) {
+            v.push(&format!("{path}.{i}.id"), format!("root id \"{}\" is used twice", r.id));
+            ok = false;
+        }
+        // `w:src/x.ts` would read as a Windows drive.
+        if i > 0 && (r.id.len() < 2 || r.id.contains(':')) {
+            v.push(
+                &format!("{path}.{i}.id"),
+                "a root after the first needs an id of at least 2 characters, without `:`",
+            );
+            ok = false;
+        }
+    }
+    if list[0].since.is_some() {
+        v.push(&format!("{path}.0.since"), "the first root's `since` is the map's own `since`");
+        ok = false;
+    }
+    ok.then_some(list)
+}
+
+fn git_ref(v: &mut V, x: &Value, path: &str) -> Option<String> {
+    let s = v.string(x, path, ANY)?;
+    if is_git_ref(&s) {
+        Some(s)
+    } else {
+        v.push(path, "a commit, branch or tag name, e.g. \"HEAD\"");
+        None
+    }
 }
 
 fn area(v: &mut V, x: &Value, path: &str) -> Option<Area> {
@@ -752,15 +796,7 @@ fn shape(v: &mut V, input: &Value) -> Option<CodeMap> {
     let commit = field!(v, o, path, "commit", optional, |x, p| nullable_string(v, x, &p));
     let roots = field!(v, o, path, "roots", optional, |x, p| roots(v, x, &p));
     let view = field!(v, o, path, "view", optional, |x, p| v.enumerated(x, &p, View::ALL, View::parse));
-    let since = field!(v, o, path, "since", optional, |x, p| {
-        let s = v.string(x, &p, ANY)?;
-        if is_git_ref(&s) {
-            Some(s)
-        } else {
-            v.push(&p, "a commit, branch or tag name, e.g. \"HEAD\"");
-            None
-        }
-    });
+    let since = field!(v, o, path, "since", optional, |x, p| git_ref(v, x, &p));
     let pages = field!(v, o, path, "pages", optional, |x, p| v.array(x, &p, 0, usize::MAX, page));
     let areas = field!(v, o, path, "areas", required "array", |x, p| v.array(x, &p, 1, usize::MAX, area));
     let nodes = field!(v, o, path, "nodes", required "array", |x, p| v.array(x, &p, 1, usize::MAX, node));
@@ -821,13 +857,16 @@ fn references(map: &CodeMap) -> Vec<String> {
     let edges = unique("edge", &mut map.edges.iter().map(|e| &e.id), &mut problems);
     let absences = unique("absence", &mut map.absences.iter().map(|a| &a.id), &mut problems);
     unique("tour stop", &mut map.tour.iter().map(|t| &t.id), &mut problems);
+    // A path inside one of the map's roots: `<root>:<path>` for a root after the first (D20).
+    let roots = map.roots.as_deref();
+    let in_repo = |path: &str| is_safe_relative_path(split_root(roots, path).1);
     let page_list = map.pages.as_deref().unwrap_or_default();
     let pages: HashMap<&str, &Page> = page_list.iter().map(|p| (p.id.as_str(), p)).collect();
     unique("page", &mut page_list.iter().map(|p| &p.id), &mut problems);
     for p in page_list {
         unique(&format!("page \"{}\" region", p.id), &mut p.regions.iter().map(|r| &r.id), &mut problems);
         for f in std::iter::once(&p.file).chain(p.regions.iter().map(|r| &r.file)) {
-            if !is_safe_relative_path(f) {
+            if !in_repo(f) {
                 problems.push(format!("page \"{}\": file \"{f}\" must be a path inside the repo", p.id));
             }
         }
@@ -846,7 +885,7 @@ fn references(map: &CodeMap) -> Vec<String> {
             ));
         }
         for e in ev {
-            if !is_safe_relative_path(&e.file) {
+            if !in_repo(&e.file) {
                 problems.push(format!("{where_}: evidence file \"{}\" must be a path inside the repo", e.file));
             }
         }
@@ -854,12 +893,21 @@ fn references(map: &CodeMap) -> Vec<String> {
     let added: Vec<&str> = map.nodes.iter().filter(|n| n.is_addition()).map(|n| n.id.as_str()).collect();
     let added_set: HashSet<&str> = added.iter().copied().collect();
     let removed: HashSet<&str> = map.nodes.iter().filter(|n| n.is_removed()).map(|n| n.id.as_str()).collect();
-    let gone = |where_: &str, is_removed: bool, proposed: bool, problems: &mut Vec<String>| {
+    // Removed code is compared with the `since` of the root it is in.
+    let gone = |where_: &str, cited: Option<&str>, is_removed: bool, proposed: bool, problems: &mut Vec<String>| {
         if !is_removed {
             return;
         }
-        if map.since.is_none() {
-            problems.push(format!("{where_}: `removed` needs the map's `since` (the commit it was removed after)"));
+        match cited.and_then(|f| split_root(roots, f).0) {
+            None if map.since.is_none() => {
+                problems.push(format!("{where_}: `removed` needs the map's `since` (the commit it was removed after)"))
+            }
+            Some(id) if roots.and_then(|r| r.iter().find(|x| x.id == id)).is_some_and(|x| x.since.is_none()) => {
+                problems.push(format!(
+                    "{where_}: `removed` in root \"{id}\" needs that root's `since` (the commit it was removed after)"
+                ))
+            }
+            _ => {}
         }
         if proposed {
             problems.push(format!("{where_}: it can't be both `removed` (already gone) and `proposed` (not done yet)"));
@@ -872,7 +920,7 @@ fn references(map: &CodeMap) -> Vec<String> {
             problems.push(format!("{at}: unknown area \"{}\"", n.area));
         }
         if let Some(sym) = &n.symbol {
-            if !is_safe_relative_path(&sym[..sym.find('#').unwrap_or(0)]) {
+            if !in_repo(&sym[..sym.find('#').unwrap_or(0)]) {
                 problems.push(format!("{at}: symbol file must be a path inside the repo"));
             }
         }
@@ -881,9 +929,7 @@ fn references(map: &CodeMap) -> Vec<String> {
             if sc.kind == ScreenKind::Capture && sc.capture.is_none() {
                 problems.push(format!("{at}: a capture screen needs the `capture` id the capture tool returned"));
             }
-            if matches!(sc.kind, ScreenKind::Image | ScreenKind::Sketch)
-                && !sc.file.as_deref().is_some_and(is_safe_relative_path)
-            {
+            if matches!(sc.kind, ScreenKind::Image | ScreenKind::Sketch) && !sc.file.as_deref().is_some_and(in_repo) {
                 problems.push(format!("{at}: a {} screen needs `file`, a path inside the repo", sc.kind.as_str()));
             }
             if sc.kind == ScreenKind::Wireframe {
@@ -916,7 +962,8 @@ fn references(map: &CodeMap) -> Vec<String> {
                 problems.push(format!("{at}: only a box that carries `proposed` can have proposed screen elements"));
             }
         }
-        gone(&at, n.is_removed(), n.proposed.is_some(), &mut problems);
+        let cited = n.symbol.as_deref().or(n.evidence.first().map(|e| e.file.as_str()));
+        gone(&at, cited, n.is_removed(), n.proposed.is_some(), &mut problems);
     }
     for e in &map.edges {
         let at = format!("edge \"{}\"", e.id);
@@ -933,7 +980,7 @@ fn references(map: &CodeMap) -> Vec<String> {
                 ));
             }
         }
-        gone(&at, e.is_removed(), e.proposed.is_some(), &mut problems);
+        gone(&at, e.evidence.first().map(|x| x.file.as_str()), e.is_removed(), e.proposed.is_some(), &mut problems);
         if let Some(was) = [&e.from, &e.to].into_iter().find(|id| removed.contains(id.as_str())) {
             if !e.is_removed() {
                 problems.push(format!(

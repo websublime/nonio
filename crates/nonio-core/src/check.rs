@@ -19,7 +19,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::base::{commit_info, line_diff, BaseReader};
-use crate::format::{CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, NodeKind, ProposalKind};
+use crate::format::{split_root, CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, NodeKind, ProposalKind};
 use crate::repo::{is_secret_path, list_repo_files, Reader, RepoReader, DEFAULT_IGNORE};
 use crate::screens::{check_page, check_screen, PageCheck, ScreenCheck};
 
@@ -437,13 +437,39 @@ pub fn check(
     let cmp = map.since.as_deref().map(|reference| Compare { reference, base: base.as_ref() });
     let by_id: HashMap<&str, &MapNode> = map.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
 
+    // A claim in another root (D20) can't be read yet: say so rather than that its file is missing.
+    let roots = map.roots.as_deref();
+    let elsewhere = |files: &mut dyn Iterator<Item = &str>| {
+        for f in files {
+            if let Some(id) = split_root(roots, f).0 {
+                return Some(id.to_string());
+            }
+        }
+        None
+    };
+    let not_yet = |id: String| {
+        fail(Vec::new(), vec![format!("this version of nonio reads only the map's first root, not root \"{id}\"")])
+    };
     let mut nodes = IndexMap::new();
     for n in &map.nodes {
-        nodes.insert(n.id.clone(), check_node(n, &now, cmp.as_ref(), window));
+        let mut files = n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|e| e.file.as_str()));
+        let c = match elsewhere(&mut files) {
+            Some(id) => not_yet(id),
+            None => check_node(n, &now, cmp.as_ref(), window),
+        };
+        nodes.insert(n.id.clone(), c);
     }
     let mut edges = IndexMap::new();
     for e in &map.edges {
-        edges.insert(e.id.clone(), check_edge(e, &by_id, &now, cmp.as_ref(), window));
+        let ends = [&e.from, &e.to].into_iter().filter_map(|id| by_id.get(id.as_str()));
+        let mut files = e.evidence.iter().map(|x| x.file.as_str()).chain(
+            ends.flat_map(|n| n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|x| x.file.as_str()))),
+        );
+        let c = match elsewhere(&mut files) {
+            Some(id) => not_yet(id),
+            None => check_edge(e, &by_id, &now, cmp.as_ref(), window),
+        };
+        edges.insert(e.id.clone(), c);
     }
     let mut absences = IndexMap::new();
     if !map.absences.is_empty() {

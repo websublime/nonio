@@ -191,16 +191,21 @@ fn a_map_may_name_its_one_root_and_without_roots_is_version_1() {
 }
 
 #[test]
-fn roots_take_one_root_with_a_proper_id_for_now() {
+fn roots_take_up_to_eight_roots_with_proper_ids() {
     let with = |roots: Value| {
         let mut m = minimal();
         m["roots"] = roots;
         parse_map(&m)
     };
-    assert_eq!(
-        with(json!([{ "id": "web" }, { "id": "api" }])).unwrap_err(),
-        vec!["roots: this version reads maps of at most 1 root"]
-    );
+    let nine: Vec<Value> = (0..9).map(|i| json!({ "id": format!("r{i}") })).collect();
+    assert_eq!(with(json!(nine)).unwrap_err(), vec!["roots: a map reads at most 8 roots"]);
+    assert!(with(json!([{ "id": "web" }, { "id": "api" }])).is_ok());
+    assert!(with(json!([{ "id": "web" }, { "id": "web" }])).unwrap_err()[0].contains("used twice"));
+    // `a:src/x.ts` would read as a drive, and `:` is the prefix's own separator.
+    assert!(with(json!([{ "id": "web" }, { "id": "a" }])).is_err());
+    assert!(with(json!([{ "id": "web" }, { "id": "a:b" }])).is_err());
+    // The first root's `since` is the map's.
+    assert!(with(json!([{ "id": "web", "since": "HEAD" }])).is_err());
     assert!(with(json!([])).is_err());
     assert!(with(json!([{ "id": "has space" }])).is_err());
     assert!(with(json!([{ "commit": "x" }])).is_err());
@@ -213,4 +218,50 @@ fn a_container_map_is_the_same_format_with_a_view() {
     assert_eq!(load(&v).view, Some(View::Containers));
     v["view"] = serde_json::json!("components");
     assert!(nonio_core::format::parse_map(&v).is_err());
+}
+
+// Several roots (D20).
+
+fn two_roots() -> Value {
+    let mut m = minimal();
+    m["roots"] = json!([{ "id": "web" }, { "id": "api", "commit": "a1b2c3d" }]);
+    m
+}
+
+#[test]
+fn a_path_in_another_root_is_written_with_its_id_and_one_with_no_prefix_is_in_the_first() {
+    use nonio_core::format::split_root;
+    let map = parse_map(&two_roots()).unwrap();
+    let roots = map.roots.as_deref();
+    assert_eq!(split_root(roots, "api:src/Orders.java"), (Some("api"), "src/Orders.java"));
+    assert_eq!(split_root(roots, "src/app.ts"), (None, "src/app.ts"));
+    // The first root's id is no prefix, and neither is an id the map doesn't name.
+    assert_eq!(split_root(roots, "web:src/app.ts"), (None, "web:src/app.ts"));
+    assert_eq!(split_root(roots, "db:x.sql"), (None, "db:x.sql"));
+    assert_eq!(split_root(None, "api:x"), (None, "api:x"));
+}
+
+#[test]
+fn evidence_and_symbols_in_another_root_must_still_be_paths_inside_it() {
+    let mut m = two_roots();
+    m["nodes"][0]["evidence"][0]["file"] = json!("api:src/Orders.java");
+    m["nodes"][0]["symbol"] = json!("api:src/Orders.java#Orders.list");
+    assert!(parse_map(&m).is_ok(), "{:?}", parse_map(&m));
+    m["nodes"][0]["evidence"][0]["file"] = json!("api:../secrets.txt");
+    assert!(parse_map(&m).unwrap_err()[0].contains("must be a path inside the repo"));
+}
+
+#[test]
+fn removed_code_in_another_root_needs_that_root_s_since() {
+    let mut m = two_roots();
+    m["since"] = json!("HEAD~1");
+    m["nodes"][0]["evidence"][0]["file"] = json!("api:src/Orders.java");
+    m["nodes"][0]["removed"] = json!(true);
+    let e = parse_map(&m).unwrap_err();
+    assert!(e.iter().any(|p| p.contains("root \"api\" needs that root's `since`")), "{e:?}");
+    m["roots"][1]["since"] = json!("main");
+    assert!(parse_map(&m).is_ok(), "{:?}", parse_map(&m));
+    let map = parse_map(&m).unwrap();
+    assert_eq!(map.roots.as_ref().unwrap()[1].since.as_deref(), Some("main"));
+    assert_eq!(parse_map(&map.to_value()).unwrap(), map);
 }
