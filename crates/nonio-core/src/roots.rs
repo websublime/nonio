@@ -168,7 +168,9 @@ pub fn root_states(home: &Path, roots: &[RootDecl]) -> Vec<RootState> {
     roots
         .iter()
         .map(|d| {
+            // `../api` is shown, and given to the model, as the folder it names.
             let dir = root_dir(home, d);
+            let dir = fs::canonicalize(&dir).unwrap_or(dir);
             let cloned_by_nonio = d.path.is_none();
             let problem = if !dir.is_dir() {
                 Some(if cloned_by_nonio {

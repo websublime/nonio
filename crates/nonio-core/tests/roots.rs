@@ -104,9 +104,10 @@ fn a_root_with_a_path_is_read_as_it_is_and_never_fetched() {
     let r = decl("api", Some("https://example.invalid/api.git"), Some(path), None);
     assert_eq!(update_root(home.path(), &r), Ok(Updated::ReadAsIs));
     let s = &root_states(home.path(), &[r])[0];
+    let real = fs::canonicalize(theirs.path()).unwrap();
     assert_eq!(
         (s.dir.as_path(), s.cloned_by_nonio, s.commit.as_deref(), &s.problem),
-        (theirs.path(), false, Some(two.as_str()), &None)
+        (real.as_path(), false, Some(two.as_str()), &None)
     );
     // Nothing was cloned and nothing was written in the home repo.
     assert!(!home.path().join(".nonio").exists());
@@ -168,4 +169,14 @@ fn a_root_that_is_this_repo_or_no_folder_is_reported() {
         root_states(home.path(), &[decl("me", None, Some("."), None), decl("gone", None, Some("../nowhere-x"), None)]);
     assert_eq!(states[0].problem.as_deref(), Some("is this repo itself"));
     assert!(states[1].problem.as_deref().unwrap().ends_with("is not a folder"));
+}
+
+#[test]
+fn a_relative_path_is_read_as_the_folder_it_names() {
+    let both = tempfile::tempdir().unwrap();
+    fs::create_dir_all(both.path().join("web")).unwrap();
+    fs::create_dir_all(both.path().join("api")).unwrap();
+    let s = &root_states(&both.path().join("web"), &[decl("api", None, Some("../api"), None)])[0];
+    assert_eq!(s.dir, fs::canonicalize(both.path().join("api")).unwrap());
+    assert_eq!(s.problem, None);
 }

@@ -316,7 +316,7 @@ async fn shows_the_model_the_other_repos_and_gives_the_map_the_roots_it_cites() 
     let prompt = agent.call(0).prompt;
     for want in [
         "## Other repos".to_string(),
-        format!("- `api`: {}", api.path().display()),
+        format!("- `api`: {}", std::fs::canonicalize(api.path()).unwrap().display()),
         "## Head start for the repo `api`".to_string(),
         "never `calls` or `imports`".to_string(),
     ] {
