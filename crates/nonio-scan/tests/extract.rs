@@ -646,3 +646,20 @@ export function load() {
         ["src/http.ts#item GET /items/{} via src/http.ts#api", "src/http.ts#load GET /orders via src/http.ts#get"]
     );
 }
+
+#[test]
+fn a_client_made_in_an_export_default_is_named_default() {
+    // bezkoder/react-crud-web-api's src/http-common.js, the shape many tutorials copy.
+    let src = r#"import axios from "axios";
+
+export default axios.create({
+  baseURL: "http://localhost:8080/api",
+  headers: { "Content-type": "application/json" }
+});
+"#;
+    let f = facts_at(src, "src/http-common.js");
+    let clients: Vec<String> = f.clients.iter().map(|c| format!("{} {} {:?}", c.id, c.lib, c.prefix)).collect();
+    assert_eq!(clients, ["src/http-common.js#default axios Some(\"http://localhost:8080/api\")"]);
+    // Anything else exported by default is no client.
+    assert!(facts_at("export default { a: 1 };\n", "src/x.js").clients.is_empty());
+}

@@ -453,7 +453,13 @@ impl<'a, 'c> Walker<'a, 'c> {
                                 self.top_names.insert(id.name.to_string());
                             }
                         }
-                        _ => {}
+                        // `export default axios.create({ baseURL })`: a client named `default`.
+                        kind => {
+                            if let Some((lib, prefix)) = self.client_made(kind.as_expression()) {
+                                let id = format!("{}#default", self.path);
+                                self.clients.push(ClientFact { id, lib: lib.pkg.to_string(), prefix });
+                            }
+                        }
                     }
                     continue;
                 }
