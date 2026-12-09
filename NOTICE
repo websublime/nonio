@@ -30,6 +30,27 @@ elements/*}.rs: SFC blocks, template elements, directives, v-for, v-slot and
 v-if lowered to JSX in one oxc Program. That part remains under
 vue-oxlint-toolkit's MIT license, reproduced at the end of this file.
 
+The viewer built into the nonio binary (viewer/dist) bundles these libraries,
+unmodified, each under its own license:
+
+- elkjs 0.12.0 (the Eclipse Layout Kernel compiled to JavaScript), under the
+  Eclipse Public License 2.0: https://www.eclipse.org/legal/epl-2.0/
+  Its source code is at https://github.com/kieler/elkjs and
+  https://github.com/eclipse/elk. nonio's own license does not apply to it.
+- React, react-dom and scheduler 18.3.1, MIT, Copyright (c) Facebook, Inc. and
+  its affiliates. use-sync-external-store, MIT, same copyright.
+- React Flow (@xyflow/react 12.12.0, @xyflow/system), MIT,
+  Copyright (c) 2019-2025 webkid GmbH.
+- zustand 4.5.7, MIT, Copyright (c) 2019 Paul Henschel.
+- classcat 5.0.5, MIT, Copyright (c) Jorge Bucaran.
+- Prism (prismjs 1.30.0), MIT, Copyright (c) 2012 Lea Verou.
+- d3-color, d3-dispatch, d3-drag, d3-interpolate, d3-selection, d3-timer,
+  d3-transition and d3-zoom, ISC, and d3-ease, BSD-3-Clause,
+  Copyright Mike Bostock.
+- The Instrument Sans font, SIL Open Font License 1.1,
+  Copyright 2022 The Instrument Sans Project Authors
+  (https://github.com/Instrument/instrument-sans).
+
 -------------------------------------------------------------------------------
 
 MIT License

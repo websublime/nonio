@@ -322,3 +322,15 @@ async fn stop_signal() {
         let _ = tokio::signal::ctrl_c().await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Built;
+
+    /// Everything in `viewer/dist` ends up in the binary, so the viewer's build must leave its source maps out.
+    #[test]
+    fn carries_no_source_maps() {
+        let maps: Vec<_> = Built::iter().filter(|f| f.ends_with(".map")).collect();
+        assert!(maps.is_empty(), "{maps:?}");
+    }
+}

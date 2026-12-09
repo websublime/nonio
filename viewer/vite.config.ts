@@ -6,7 +6,8 @@ const server = `http://127.0.0.1:${process.env.NONIO_SERVER_PORT ?? 4317}`;
 
 export default defineConfig({
   plugins: [react()],
-  build: { outDir: 'dist', emptyOutDir: true, sourcemap: true },
+  // No source maps: everything in `dist` is built into the nonio binary, and the maps were three quarters of it.
+  build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
   server: {
     port: 5317,
     proxy: {
