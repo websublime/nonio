@@ -137,6 +137,9 @@ pub enum Scope {
     /// The system in its context (C4 System Context, D36): the system as one box, the people who use it and the
     /// outside systems it talks to.
     Context,
+    /// An answer that draws the documentation next to the code (D35): sections of Markdown files as boxes, their
+    /// links as arrows.
+    Docs,
 }
 
 /// The most containers a container map is asked for.
@@ -165,6 +168,16 @@ pub const CONTEXT_RULES: &[&str] = &[
     r#"- Box `name`: who or what it is ("Customer", "Stripe (payments)"). Arrow `label`: what the system uses it for ("takes payments", "sends receipts")."#,
     r#"- Areas: one for the system, one for the people, one for the outside systems."#,
     r#"- Not boxes: a library that talks to nothing outside (a UI kit, a date library), the system's own databases and services."#,
+];
+
+/// What a map that draws the docs is told on top of the map rules (D35). Nothing in the other rules changes.
+pub const DOC_RULES: &[&str] = &[
+    r#"## This map draws the documentation next to the code"#,
+    r#"- A Markdown file can be a box, and so can one section of it. For a section, set `symbol` to `<file>#<anchor>`, with the anchor exactly as the head start lists it under "Docs" (the heading in lower case, spaces as `-`, punctuation dropped: `docs/guide.md#getting-started`), and cite the heading's line. For a whole page, leave `symbol` out and cite its title. `kind`: step."#,
+    r#"- An arrow from a doc to something it links to is `imports`, from the doc's box to a box in the linked file: another doc, or code (`[the scanner](../src/scan.ts)` links the section to any box in `src/scan.ts`). Cite the line with the link. `label`: what the link is there for ("explains", "see also", "shows"). The checker confirms it from the link itself."#,
+    r#"- Only a Markdown link or image whose target is a file of this repo is a link. A path or a function name written in the text, a link to a website, and one page being about the same thing as another are not: when the answer needs one of those, draw it as `then`, cited at the line that says it."#,
+    r#"- Links go one way, from the doc. Code never links to a doc, and a link's `#anchor` isn't checked, only its file."#,
+    r#"- Keep the code as boxes named by `symbol` as in any map: the docs are drawn next to the code they point to, not instead of it. A doc that links to code that is gone is worth showing: the arrow comes back unconfirmed."#,
 ];
 
 /// The most boxes an inventory is asked for. Past it the map stops being readable; split it by area instead.
@@ -270,6 +283,10 @@ pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> Strin
             out.extend(rules.iter().map(|r| context_rule(r).unwrap_or_else(|| r.to_string())));
             out.push(String::new());
             push_rules(&mut out, CONTEXT_RULES);
+        } else if scope == Scope::Docs && std::ptr::eq(rules, MAP_RULES) {
+            push_rules(&mut out, rules);
+            out.push(String::new());
+            push_rules(&mut out, DOC_RULES);
         } else {
             push_rules(&mut out, rules);
         }

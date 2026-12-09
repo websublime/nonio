@@ -42,7 +42,7 @@ hands the model work in tool results, and the model hands results back with `non
 ## Making a map
 
 1. **The question.** The agent calls `nonio_map` with the person's words. nonio picks the prompt for it (the usual
-   map, or the rules for `inventory` or `level: "containers"` and `level: "context"`) and opens the page, which shows progress.
+   map, or the rules for `inventory`, `docs` or `level: "containers"` and `level: "context"`) and opens the page, which shows progress.
 2. **The head start.** A quick deterministic scan says what the facts already know: ways in, routes, which requests
    hit which routes, which tables are written; for a change, which files and functions differ from the commit.
 3. **The draft.** The request reaches the agent in a tool result. Its model explores the repo with read-only tools

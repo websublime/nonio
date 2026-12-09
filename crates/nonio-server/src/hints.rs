@@ -13,7 +13,10 @@ use nonio_facts::{
 };
 use regex::Regex;
 
+use nonio_scan::is_doc_file;
+
 use crate::changes::recent_changes;
+use crate::prompts::Scope;
 use crate::scan::{scan_repo, RepoScan};
 
 const MAX_LINES: usize = 40;
@@ -55,6 +58,39 @@ fn names_in(facts: &nonio_facts::FileFacts) -> Vec<String> {
     facts.symbols.iter().filter(|s| citable(s.kind) && !s.name.contains('<')).map(|s| s.name.clone()).collect()
 }
 
+/// The sections of a doc, by their anchors (D35).
+fn sections_in(facts: &nonio_facts::FileFacts) -> Vec<String> {
+    facts.symbols.iter().filter(|s| s.kind == SymbolKind::Section).map(|s| s.name.clone()).collect()
+}
+
+const MAX_DOC_FILES: usize = 60;
+const MAX_LINKS_PER_DOC: usize = 12;
+
+/// Every doc with its sections as a box can name them, and the files it links to, as the checker knows them.
+pub fn doc_index(scan: &RepoScan) -> Vec<String> {
+    let cut = |items: &[String], max: usize| {
+        let more = if items.len() > max { format!(", …and {} more", items.len() - max) } else { String::new() };
+        format!("{}{more}", items.iter().take(max).map(String::as_str).collect::<Vec<_>>().join(", "))
+    };
+    let mut docs: Vec<&nonio_facts::FileFacts> =
+        scan.facts.iter().filter(|f| is_doc_file(&f.path) && !is_test_file(&f.path)).collect();
+    docs.sort_by(|a, b| a.path.cmp(&b.path));
+    docs.into_iter()
+        .filter_map(|f| {
+            let sections = sections_in(f);
+            let links: Vec<String> = f.imports.iter().map(|i| i.to.clone()).collect();
+            if sections.is_empty() && links.is_empty() {
+                return None;
+            }
+            let mut line = format!("  - {}: {}", f.path, cut(&sections, MAX_SYMBOLS_PER_FILE));
+            if !links.is_empty() {
+                line.push_str(&format!("\n      links to: {}", cut(&links, MAX_LINKS_PER_DOC)));
+            }
+            Some(line)
+        })
+        .collect()
+}
+
 /// Every function a box can name as its `symbol`, by file, exactly as the checker knows them. Test files and
 /// anonymous callbacks are left out.
 pub fn symbol_index(scan: &RepoScan) -> Vec<String> {
@@ -80,9 +116,11 @@ pub fn symbol_index(scan: &RepoScan) -> Vec<String> {
         .collect()
 }
 
-/// Function names by file, for suggesting the real name when a claim cites one the code doesn't have.
+/// Function names by file (section anchors, for a doc), for suggesting the real name when a claim cites one the code
+/// doesn't have.
 pub fn symbols_by_file(scan: Option<&RepoScan>) -> HashMap<String, Vec<String>> {
-    scan.map(|s| s.facts.iter().map(|f| (f.path.clone(), names_in(f))).collect()).unwrap_or_default()
+    let names = |f: &nonio_facts::FileFacts| if is_doc_file(&f.path) { sections_in(f) } else { names_in(f) };
+    scan.map(|s| s.facts.iter().map(|f| (f.path.clone(), names(f))).collect()).unwrap_or_default()
 }
 
 /// The function index, when it fits. In a big repo a cut-off list would name files the question isn't about, so it's
@@ -115,6 +153,11 @@ pub struct HeadStart {
 }
 
 pub fn head_start(root: &Path) -> HeadStart {
+    head_start_for(root, Scope::Answer)
+}
+
+/// The head start for a map of the given scope: a map that draws the docs also gets their sections and links.
+pub fn head_start_for(root: &Path, scope: Scope) -> HeadStart {
     let scan = scan_repo(root);
     // Tests and fixtures are left out of every section: their routes and tables aren't the app's.
     let facts: Vec<&nonio_facts::FileFacts> = scan.facts.iter().filter(|f| !is_test_file(&f.path)).collect();
@@ -201,6 +244,13 @@ pub fn head_start(root: &Path) -> HeadStart {
     out.extend(section("Tables and what writes them", &tables, MAX_LINES));
     out.extend(section("Top-level folders", &folder_lines, MAX_LINES));
     out.extend(function_section(&symbol_index(&scan)));
+    if scope == Scope::Docs {
+        out.extend(section(
+            "Docs (sections by file; use these exact names after `#` for `symbol`, and only these links are facts)",
+            &doc_index(&scan),
+            MAX_DOC_FILES,
+        ));
+    }
     if let Some(r) = recent {
         out.extend(section(&r.title, &r.lines, MAX_LINES));
     }

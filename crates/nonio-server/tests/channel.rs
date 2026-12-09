@@ -592,6 +592,38 @@ async fn makes_an_inventory_only_when_the_call_asks_for_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn draws_the_docs_only_when_the_call_asks_for_them() {
+    let dir = copy_care_app();
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(dir.path().join("docs/guide.md"), "# Guide\n\nSee [the routes](../src/server/routes.ts).\n")
+        .unwrap();
+    let root = dir.path().to_string_lossy().to_string();
+    let s = Session::start(options(dir.path()), "some-other-agent").await;
+    let tools = s.client.peer().list_all_tools().await.unwrap();
+    let map = tools.iter().find(|t| t.name == "nonio_map").unwrap();
+    let docs = &map.input_schema["properties"]["docs"];
+    assert_eq!(docs["type"], "boolean");
+    assert!(docs["description"].as_str().unwrap().contains("asks about the documentation"));
+    assert!(!map.input_schema["required"].as_array().unwrap().contains(&json!("docs")));
+
+    let answer =
+        s.call("nonio_map", json!({ "question": "What happens when a patient converts?", "repo": root })).await;
+    let answer = whole_request(&s, &answer).await;
+    assert!(!answer.contains("This map draws the documentation"));
+    assert!(!answer.contains("docs/guide.md"), "{answer}");
+
+    let q = json!({ "question": "Which code does the guide point to?", "repo": root, "docs": true });
+    let with = s.call("nonio_map", q).await;
+    assert!(!with.is_error, "{}", with.text);
+    let with = whole_request(&s, &with).await;
+    assert!(with.contains("This map draws the documentation next to the code"), "{with}");
+    assert!(with.contains("Aim for 6–8 boxes"));
+    assert!(with.contains("  - docs/guide.md: guide"), "{with}");
+    assert!(with.contains("links to: src/server/routes.ts"));
+    s.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn makes_a_container_map_only_when_the_call_asks_for_that_level() {
     let dir = copy_care_app();
     let root = dir.path().to_string_lossy().to_string();

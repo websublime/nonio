@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Agent, AgentError, AgentRequest, Progress, ProgressFn};
-use crate::hints::{head_start, symbols_by_file};
+use crate::hints::{head_start_for, symbols_by_file};
 use crate::prompts::{
     evidence_repair_prompt, maker_prompt_for, patch_repair_prompt, roots_section, shape_repair_prompt, Scope,
 };
@@ -277,7 +277,7 @@ pub async fn make_map(o: MakeOptions) -> Result<MakeResult, MakeError> {
     let who = o.agent_name.as_str();
     status("Scanning the code for ways in, routes and tables".into());
     let (hints, symbols): (String, HashMap<String, Vec<String>>) = {
-        let h = head_start(&o.root);
+        let h = head_start_for(&o.root, o.scope);
         let symbols = symbols_by_file(h.scan.as_ref());
         (h.text, symbols)
     };
@@ -292,7 +292,7 @@ pub async fn make_map(o: MakeOptions) -> Result<MakeResult, MakeError> {
                 "## Head start for the repo `{}` (paths here are inside it: write them as `{}:<path>`)\n{}",
                 r.id,
                 r.id,
-                head_start(&r.dir).text
+                head_start_for(&r.dir, o.scope).text
             ));
         }
         out.join("\n\n")

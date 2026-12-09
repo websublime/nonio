@@ -151,7 +151,8 @@ nothing.
 
 Before the agent reads anything, nonio gives it what a quick scan of the facts already knows: ways in, routes,
 which requests hit which routes, which tables are written, and for a map of a change, which files and functions
-differ from the commit. The agent spends its reading on the question instead of on finding the edges.
+differ from the commit. A map that draws the docs (`docs: true`) also gets each Markdown file's sections and the
+files it links to. The agent spends its reading on the question instead of on finding the edges.
 
 ## Seeing the facts
 
