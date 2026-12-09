@@ -4,7 +4,7 @@
 // A grip on its far bottom corner resizes it (width, and the height it may grow to before it scrolls); the size is
 // remembered for every bubble, and a double-click on the grip goes back to the default.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { useReactFlow, useStore } from '@xyflow/react';
+import { useReactFlow, useViewportStore } from '@xyflow/react';
 import { store, stored } from './code';
 import { Selected } from './panel';
 import type { Sel } from './state';
@@ -57,7 +57,7 @@ export function SelectionBubble({ mapId, map, report, selection, onClose }: {
   const nudged = useRef<string | null>(null);
   const rf = useReactFlow();
   // Re-place whenever the camera moves.
-  const transform = useStore((st) => st.transform.join(','));
+  const transform = useViewportStore((st) => st.transform.join(','));
   const [size, setSize] = useState('');
   const [chosen, setChosen] = useState<Size | null>(storedSize);
 

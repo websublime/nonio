@@ -50,6 +50,11 @@ offers the level below it: **Open its containers** on a context map, **Open its 
 along their arrows to stay clear of boxes; one that can't fit becomes a small `⋯` pill that shows its words when
 pointed at.
 
+**Moving around:** drag the canvas to pan and scroll to zoom, or use the buttons in the bottom-left corner: zoom in,
+zoom out, show the whole map, and save the map as a picture (a PNG of the whole map at full size, whatever the
+camera shows). A map with more than 12 boxes also has a small overview in the bottom-right corner;
+drag in it to move, scroll on it to zoom.
+
 ## The walkthrough
 
 The way into a map. A bubble beside the boxes each stop lights up, with the stop's text and the buttons to move on.
@@ -57,7 +62,8 @@ The button glows until you've taken it once.
 
 ## Selecting
 
-Click a box or an arrow to select it (Shift-click adds). A bubble beside it says what it is, and shows:
+Click a box or an arrow to select it (Shift-click adds). With the keyboard, Tab moves from box to box and then from
+arrow to arrow, and Enter or Space selects the one in focus. A bubble beside it says what it is, and shows:
 
 - what the check found, and why when it didn't confirm it;
 - the code behind it: the cited lines in context, syntax-coloured, each block with a link that opens the file at that

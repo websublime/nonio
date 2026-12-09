@@ -113,6 +113,22 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ---------- graph ---------- */
 .react-flow { --xy-background-color: var(--bg); --xy-background-pattern-color: var(--dot); background: var(--bg); }
 .react-flow__attribution { background: transparent; }
+/* A box or arrow reached with Tab: the same ring as buttons get. */
+.react-flow__node-step:focus-visible { outline: none; }
+.react-flow__node-step:focus-visible .step, .react-flow__node-step:focus-visible .jstep { outline: 2px solid var(--accent); outline-offset: 3px; }
+.react-flow__edge:focus-visible { outline: none; }
+.react-flow__edge.link:focus-visible .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.6; }
+/* The zoom buttons and the overview (on a big map), in the page's own colours. */
+.react-flow {
+  --xy-controls-button-background-color: var(--surface); --xy-controls-button-background-color-hover: var(--bg);
+  --xy-controls-button-color: var(--ink); --xy-controls-button-color-hover: var(--ink); --xy-controls-button-border-color: var(--line);
+  --xy-controls-box-shadow: var(--shadow);
+  --xy-minimap-background-color: var(--surface); --xy-minimap-mask-background-color: color-mix(in srgb, var(--bg) 70%, transparent);
+  --xy-minimap-node-background-color: var(--line-strong); --xy-minimap-node-stroke-color: transparent;
+}
+.react-flow__controls { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 18px; }
+.react-flow__minimap { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); margin: 18px; }
+.react-flow__minimap-node.overview-area { fill: var(--bg); stroke: var(--line); stroke-width: 3; }
 .react-flow__node-area, .react-flow__node-step { padding: 0; border: 0; background: transparent; }
 .area { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 26px; background: color-mix(in srgb, var(--surface) 42%, transparent); transition: opacity 0.25s; }
 .area-label { padding: 16px 22px 0; font-size: 13.5px; font-weight: 600; color: var(--muted); letter-spacing: -0.005em; }

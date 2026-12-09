@@ -5,16 +5,19 @@ import {
   Background,
   BackgroundVariant,
   BaseEdge,
+  ControlButton,
+  Controls,
   EdgeLabelRenderer,
   Handle,
   MarkerType,
+  MiniMap,
   Panel,
   Position,
   ReactFlow,
   getBezierPath,
   getSmoothStepPath,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type Edge,
   type EdgeProps,
   type Node,
@@ -27,6 +30,7 @@ import { ScreenThumb } from './screen';
 import { planGhost, planLabel, planMarks, planViews, type Plan } from './plan';
 import type { CheckReport, CodeMap, FixProposal, ScreenShow } from './types';
 import { c4Caption, c4Element, type C4Type } from './c4';
+import { pictureName, savePicture } from './picture';
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');
 
@@ -437,6 +441,9 @@ function LinkEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   );
 }
 
+/** A map with more boxes than this gets the small overview in the corner: it rarely fits the page at a size to read. */
+const OVERVIEW_FROM = 12;
+
 const nodeTypes = { step: StepNode, area: AreaNode };
 const edgeTypes = { link: LinkEdge };
 
@@ -485,6 +492,7 @@ export function MapGraph(p: GraphProps) {
   const key = layoutKey(p.map, extra, p.added, pictured);
   const [layout, setLayout] = useState<{ key: string; layout: Layout } | null>(null);
   const rf = useReactFlow();
+  const [saving, setSaving] = useState(false);
   const [placed, setPlaced] = useState<{ key: string; at: Record<string, LabelPlace> }>({ key: '', at: {} });
   // On a map of a change: both versions at once, or only the code as it was, or only the code as it is now. Boxes keep
   // their places in all three, so flipping between Before and After shows what moved in and out.
@@ -589,6 +597,8 @@ export function MapGraph(p: GraphProps) {
         data: { label: a.label, note: null, dim: !reached(a.id), boundary: c4 && level === 'containers' && p.map.nodes.some((n) => n.area === a.id && n.kind !== 'external') },
         selectable: false,
         draggable: false,
+        // Tab goes from box to box; an area is only where they sit.
+        focusable: false,
         zIndex: 0,
       }];
     });
@@ -623,6 +633,8 @@ export function MapGraph(p: GraphProps) {
         // were never measured again, and stayed hidden: a blank map. The layout already knows every box's size.
         initialWidth: box.w,
         initialHeight: box.h,
+        // What a screen reader says for the box when Tab lands on it.
+        ariaLabel: [element?.name ?? n.name, p.map.areas.find((a) => a.id === n.area)?.label, p.report && p.report.nodes[n.id]?.status === 'unconfirmed' && 'not confirmed against the code'].filter(Boolean).join(', '),
         data: {
           name: element?.name ?? n.name,
           sub,
@@ -651,6 +663,7 @@ export function MapGraph(p: GraphProps) {
   }, [layout, p.map, p.report, sel, lit, p.fresh, p.onSelect, pictured, view, plan, branches]);
 
   const edges = useMemo((): LinkEdgeT[] => {
+    const nameOf = (id: string) => p.map.nodes.find((n) => n.id === id)?.name ?? id;
     if (!layout) return [];
     const marker = (color: string) => ({ type: MarkerType.ArrowClosed, width: 16, height: 16, color });
     const on = (id: string) => !!hl?.has(id);
@@ -687,6 +700,7 @@ export function MapGraph(p: GraphProps) {
         target: e.to,
         ...handles(e.from, e.to),
         type: 'link' as const,
+        ariaLabel: `${nameOf(e.from)}, ${e.label}, ${nameOf(e.to)}`,
         className: cls('link', `link-${variant}`, !confirmed && 'unconfirmed', byText && 'by-text', proposalClass(proposal), changeClass(change), shadow && 'ghost', branchClass(branch), on(e.id) && 'hl', !!hl && !on(e.id) && 'dim', sel.edges.includes(e.id) && 'selected'),
         markerEnd: marker(shadow ? 'var(--line)' : branch ? `var(--branch-${branch.colour})` : proposal?.state === 'pending' && proposal.kind !== 'remove' ? 'var(--ai)' : change === 'added' ? 'var(--ok)' : change === 'removed' ? 'var(--dead)' : on(e.id) ? 'var(--path)' : 'var(--line-strong)'),
         zIndex: 1,
@@ -722,6 +736,7 @@ export function MapGraph(p: GraphProps) {
         target: a.between.to,
         ...handles(a.between.from, a.between.to),
         type: 'link',
+        ariaLabel: `Missing: ${a.claim}`,
         className: cls('link', 'link-absence', !confirmed && 'unconfirmed', on(a.id) && 'hl', !!hl && !on(a.id) && 'dim', sel.absences.includes(a.id) && 'selected'),
         markerEnd: marker('var(--dead)'),
         zIndex: 1,
@@ -744,6 +759,7 @@ export function MapGraph(p: GraphProps) {
         target: ghost.connects.to,
         ...handles(ghost.connects.from, ghost.connects.to),
         type: 'link',
+        focusable: false,
         className: 'link link-ghost',
         markerEnd: marker('var(--ok)'),
         zIndex: 2,
@@ -820,7 +836,7 @@ export function MapGraph(p: GraphProps) {
 
   // When the map area changes width (the panel comes and goes, or is dragged wider), keep what was in the middle in
   // the middle, rather than letting the panel slide over the right-hand side of the map.
-  const paneWidth = useStore((st) => st.width);
+  const paneWidth = useViewportStore((st) => st.width);
   const lastWidth = useRef(0);
   useEffect(() => {
     const before = lastWidth.current;
@@ -889,6 +905,18 @@ export function MapGraph(p: GraphProps) {
         if (edge.id.startsWith('a:')) p.onSelect('absences', edge.id.slice(2), e.shiftKey || e.metaKey);
       }}
       onPaneClick={p.onClear}
+      // Tab moves between boxes and arrows (React Flow makes them tab stops); Enter or Space selects the one in focus.
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const el = e.target as HTMLElement;
+        const id = el.dataset.id;
+        if (!id || !el.matches('.react-flow__node-step, .react-flow__edge')) return;
+        e.preventDefault();
+        const add = e.shiftKey || e.metaKey;
+        if (el.matches('.react-flow__node-step')) p.onSelect('nodes', id, add);
+        else if (id.startsWith('e:')) p.onSelect('edges', id.slice(2), add);
+        else if (id.startsWith('a:')) p.onSelect('absences', id.slice(2), add);
+      }}
       panOnDrag
       elementsSelectable={false}
       nodesDraggable={false}
@@ -897,6 +925,28 @@ export function MapGraph(p: GraphProps) {
       maxZoom={2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} />
+      {/* Zoom in, zoom out and show the whole map; nothing on the map can be moved, so there is no lock. */}
+      <Controls position="bottom-left" showInteractive={false}>
+        <ControlButton
+          title="Save the map as a picture (PNG)"
+          aria-label="Save the map as a picture (PNG)"
+          disabled={saving}
+          onClick={() => {
+            const flow = document.querySelector<HTMLElement>('.react-flow');
+            if (!flow) return;
+            setSaving(true);
+            // Every box and area, measured: the picture is the whole map, not what the camera shows.
+            void savePicture(flow, rf.getNodesBounds(rf.getNodes()), pictureName(location.pathname))
+              .catch((e: unknown) => console.error('nonio: could not save the picture', e))
+              .finally(() => setSaving(false));
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3 3-3M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </ControlButton>
+      </Controls>
+      {p.map.nodes.length > OVERVIEW_FROM && (
+        <MiniMap position="bottom-right" pannable zoomable ariaLabel="Overview of the map" nodeClassName={(n) => (n.type === 'area' ? 'overview-area' : 'overview-step')} nodeBorderRadius={14} />
+      )}
       {(p.map.view === 'containers' || p.map.view === 'context') && !layout?.layout.flat && (
         <Panel position="top-right">
           <C4Key level={p.map.view} people={p.map.nodes.some((n) => isPersonNode(n))} />
