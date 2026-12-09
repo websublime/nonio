@@ -27,7 +27,7 @@ Claude Code sees 9 tools (with `nonio_listen`); every other host sees 10 (with `
 
 | Tool | Arguments |
 |---|---|
-| `nonio_map` | `question` (required, up to 300 characters, the person's own words); `inventory` (`true` only for "every one of something"); `level` (`"containers"` only for how the system is put together, `"context"` only for who uses it and which outside systems it talks to); `repo` |
+| `nonio_map` | `question` (required, up to 300 characters, the person's own words); `inventory` (`true` only for "every one of something"); `docs` (`true` only for a question about the documentation); `level` (`"containers"` only for how the system is put together, `"context"` only for who uses it and which outside systems it talks to); `repo` |
 | `nonio_submit` | `request_id`, `output` (JSON matching the request's schema) |
 | `nonio_fail` | `request_id`, `reason` |
 | `nonio_next` | none |

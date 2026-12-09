@@ -174,6 +174,7 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
                 "properties": {
                     "question": { "type": "string", "maxLength": 300, "description": "The person's question, in their own words (300 characters at most)." },
                     "inventory": { "type": "boolean", "description": format!("Only when the person asks to see every one of something (all the tables, every route, the whole schema): map each as its own box, up to {INVENTORY_MAX_NODES}. Leave it out for any other question; a map is normally a short answer of 6–12 boxes.") },
+                    "docs": { "type": "boolean", "description": "Only when the person asks about the documentation: what the docs say, how the pages link to each other, or which code a doc points to. Sections of Markdown files become boxes and their links arrows the checker confirms. Leave it out for any other question." },
                     "level": { "type": "string", "enum": ["containers", "context"], "description": "Only for a C4 diagram. \"containers\" when the person asks how the system is put together at the level of what runs (the apps, services, databases and how they talk). \"context\" when they ask what the system is in its surroundings (who uses it and which outside systems it talks to). Leave it out for any other question." },
                     "repo": repo,
                 },
@@ -611,6 +612,8 @@ impl Channel {
                     Scope::Containers
                 } else if s("level") == Some("context") {
                     Scope::Context
+                } else if args.get("docs").and_then(Value::as_bool) == Some(true) {
+                    Scope::Docs
                 } else if args.get("inventory").and_then(Value::as_bool) == Some(true) {
                     Scope::Inventory
                 } else {

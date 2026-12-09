@@ -6,7 +6,8 @@ mod common;
 use std::fs;
 
 use common::*;
-use nonio_server::hints::head_start;
+use nonio_server::hints::{head_start, head_start_for, symbols_by_file};
+use nonio_server::prompts::Scope;
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -38,4 +39,56 @@ fn lists_function_names_in_a_small_repo_and_says_why_it_does_not_in_a_big_one() 
     assert!(text.contains("Functions by file: not listed"));
     assert!(!text.contains("src/many/f1.ts"));
     assert!(text.contains("src/server/routes.ts#convertPatient"));
+}
+
+fn with_docs() -> tempfile::TempDir {
+    let root = copy_care_app();
+    fs::create_dir_all(root.path().join("docs")).unwrap();
+    fs::write(
+        root.path().join("docs/guide.md"),
+        "# Guide\n\n## Converting a patient\n\nSee [the routes](../src/server/routes.ts) and the [design](design.md#why).\n",
+    )
+    .unwrap();
+    fs::write(root.path().join("docs/design.md"), "# Design\n\n## Why\n\nBecause.\n").unwrap();
+    root
+}
+
+#[test]
+fn docs_change_nothing_in_the_head_start_unless_the_map_draws_them() {
+    let root = with_docs();
+    let text = head_start(root.path()).text;
+    let recorded = fs::read_to_string(fixtures().join("prompts/head-start.txt")).unwrap();
+    // Only the folder count knows the docs are there.
+    let differs: Vec<(&str, &str)> = text.lines().zip(recorded.lines()).filter(|(a, b)| a != b).collect();
+    assert_eq!(text.lines().count(), recorded.lines().count() + 1, "{text}");
+    assert!(differs.iter().all(|(a, _)| !a.contains(".md")), "{differs:?}");
+    assert!(!text.contains("Docs (sections by file") && !text.contains("guide.md"));
+}
+
+#[test]
+fn a_map_that_draws_the_docs_gets_their_sections_and_links() {
+    let root = with_docs();
+    let text = head_start_for(root.path(), Scope::Docs).text;
+    let from = text.find("Docs (sections by file").unwrap_or_else(|| panic!("{text}"));
+    let lines: Vec<&str> = text[from..].lines().skip(1).take_while(|l| !l.is_empty()).collect();
+    assert_eq!(
+        lines,
+        [
+            "  - docs/design.md: design, why",
+            "  - docs/guide.md: guide, converting-a-patient",
+            "      links to: src/server/routes.ts, docs/design.md",
+        ]
+    );
+    // The rest is the head start any map gets.
+    assert!(text.starts_with(&head_start(root.path()).text.lines().next().unwrap().to_string()));
+    assert!(text.contains("Functions by file (use these exact names"));
+}
+
+#[test]
+fn a_section_the_doc_does_not_have_is_answered_with_the_ones_it_has() {
+    let root = with_docs();
+    let h = head_start(root.path());
+    let names = symbols_by_file(h.scan.as_ref());
+    assert_eq!(names["docs/guide.md"], ["guide", "converting-a-patient"]);
+    assert!(names["src/server/routes.ts"].iter().any(|n| n == "convertPatient"));
 }

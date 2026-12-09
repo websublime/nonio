@@ -1,7 +1,7 @@
 //! A whole repo's facts, for the head start and for suggesting real names in a repair round. The checker extracts
 //! facts on demand, per file; this reads every file the backends know once.
 //!
-//! nonio's backends also read Vue, Java and Kotlin; Go has no facts yet.
+//! nonio's backends also read Vue, Java and Kotlin, and Markdown docs; Go has no facts yet.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use nonio_core::repo::{is_secret_path, list_repo_files, DEFAULT_IGNORE, MAX_FILE_BYTES};
 use nonio_facts::{settle_calls, symbol_names, Extractor, FileFacts, RepoView};
-use nonio_scan::{is_code_file, is_graph_file, Scanner};
+use nonio_scan::{is_code_file, is_doc_file, is_graph_file, Scanner};
 
 /// What one scan of the repo found: every file it lists, and the facts of those the backends read.
 #[derive(Debug, Clone, Default)]
@@ -26,9 +26,14 @@ impl RepoScan {
     }
 }
 
-/// Files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin and Python.
+/// Code files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin and Python.
 pub fn has_facts(path: &str) -> bool {
     path.ends_with(".sql") || path.ends_with(".vue") || is_code_file(path) || is_graph_file(path)
+}
+
+/// Whether a scan reads `path`: code, and Markdown docs for their sections and links (D35).
+fn scanned(path: &str) -> bool {
+    has_facts(path) || is_doc_file(path)
 }
 
 struct Disk<'a> {
@@ -64,7 +69,7 @@ pub fn scan_repo(root: &Path) -> RepoScan {
     let scanner = Scanner::new(root, files.iter().cloned());
     let mut facts: Vec<FileFacts> = files
         .iter()
-        .filter(|f| has_facts(f))
+        .filter(|f| scanned(f))
         .filter_map(|f| {
             let text = read(root, f)?;
             scanner.extract(&view, f, &text)
