@@ -167,3 +167,95 @@ fn a_client_that_skips_initialize_still_gets_its_host_profile() {
     let kept = std::fs::read_to_string(&log_file).unwrap();
     assert!(kept.starts_with("nonio ") && kept.contains("client \"claude-code\" 2.1.334"), "{kept}");
 }
+
+/// Whether the process is gone: not there, or a zombie nobody has reaped yet (in a container, init may not reap).
+#[cfg(unix)]
+fn gone(pid: u32) -> bool {
+    let out = Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().unwrap();
+    let stat = String::from_utf8_lossy(&out.stdout);
+    stat.trim().is_empty() || stat.trim().starts_with('Z')
+}
+
+#[cfg(unix)]
+fn gone_within(pid: u32, secs: u64) -> bool {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < until {
+        if gone(pid) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    gone(pid)
+}
+
+#[cfg(unix)]
+fn initialize(stdin: &mut impl Write, stdout: &mut impl BufRead) {
+    let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "some-agent", "version": "1" } } });
+    writeln!(stdin, "{init}").unwrap();
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    assert!(line.contains("\"serverInfo\""), "{line}");
+}
+
+/// A host that stops nonio with SIGTERM need not close stdin first. nonio used to wait forever for the thread that
+/// reads stdin, so every old chat left a server behind (reported from VS Code, 2026-12-09).
+#[cfg(unix)]
+#[test]
+fn a_signal_stops_it_while_stdin_is_still_open() {
+    let repo = tempfile::tempdir().unwrap();
+    for signal in ["TERM", "INT"] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nonio"))
+            .args(["mcp", "--repo", repo.path().to_str().unwrap(), "--port", "0"])
+            .env("NONIO_HOST", "codex")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        initialize(&mut stdin, &mut BufReader::new(child.stdout.take().unwrap()));
+        let pid = child.id().to_string();
+        assert!(Command::new("kill").args([&format!("-{signal}"), &pid]).status().unwrap().success());
+        let waited = gone_within(child.id(), 5);
+        let _ = child.kill();
+        assert!(waited, "SIG{signal} left nonio running");
+        assert!(child.wait().unwrap().success());
+        drop(stdin);
+    }
+}
+
+/// The process that started nonio is killed outright (the plugin's launcher, say), so no signal reaches nonio and
+/// the host may keep its end of stdin open. nonio notices its parent is gone and stops.
+#[cfg(unix)]
+#[test]
+fn it_stops_when_the_process_that_started_it_is_killed() {
+    let repo = tempfile::tempdir().unwrap();
+    // A stand-in launcher: starts nonio on its own stdin (through fd 3: sh gives a background job /dev/null), says
+    // its pid, then waits, holding neither pipe so that only nonio answers.
+    let mut launcher = Command::new("sh")
+        .args(["-c", "exec 3<&0; \"$0\" mcp --repo \"$1\" --port 0 <&3 3<&- & echo $!; exec sleep 600 <&- >&- 3<&-"])
+        .arg(env!("CARGO_BIN_EXE_nonio"))
+        .arg(repo.path())
+        .env("NONIO_HOST", "codex")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = launcher.stdin.take().unwrap();
+    let mut stdout = BufReader::new(launcher.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let pid: u32 = line.trim().parse().unwrap();
+    initialize(&mut stdin, &mut stdout);
+    launcher.kill().unwrap();
+    launcher.wait().unwrap();
+    let stopped = gone_within(pid, 10);
+    let ps = Command::new("ps").args(["-o", "pid,ppid,stat,args", "-p", &pid.to_string()]).output().unwrap();
+    if !stopped {
+        let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+    }
+    assert!(stopped, "nonio outlived the process that started it: {}", String::from_utf8_lossy(&ps.stdout));
+    drop(stdin);
+}

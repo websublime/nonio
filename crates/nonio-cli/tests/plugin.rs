@@ -242,3 +242,49 @@ fn started_by_the_launcher_in_the_plugin_folder_nonio_asks_for_the_repo() {
     let log = String::from_utf8_lossy(&out.stderr);
     assert!(log.contains("client \"copilot-cli\" 1.0.119, as Copilot (asks in the chat)"), "{log}");
 }
+
+/// A host stops the plugin's server by signalling the launcher, which passes the signal on, and may keep stdin open
+/// meanwhile. Both have to end: a launcher waiting on a nonio that never stops is a stale server per old chat.
+#[cfg(unix)]
+#[test]
+fn a_signal_to_the_launcher_stops_it_and_nonio() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("no node: skipped");
+        return;
+    }
+    for signal in ["TERM", "INT", "HUP"] {
+        let mut child = Command::new("node")
+            .arg(repo().join("plugin/bin/nonio-mcp.mjs"))
+            .env("NONIO_BIN", env!("CARGO_BIN_EXE_nonio"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18","capabilities":{{}},"clientInfo":{{"name":"t","version":"1"}}}}}}"#).unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        assert!(line.contains("\"serverInfo\""), "{line}");
+        assert!(Command::new("kill")
+            .args([&format!("-{signal}"), &child.id().to_string()])
+            .status()
+            .unwrap()
+            .success());
+        let until = Instant::now() + Duration::from_secs(5);
+        while child.try_wait().unwrap().is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let ended = child.try_wait().unwrap().is_some();
+        // nonio held the launcher's stdout too: once it is closed, nonio has ended as well.
+        let mut rest = String::new();
+        let closed = ended && std::io::Read::read_to_string(&mut stdout, &mut rest).is_ok();
+        let _ = child.kill();
+        assert!(ended && closed, "SIG{signal} left the launcher or nonio running");
+        drop(stdin);
+    }
+}

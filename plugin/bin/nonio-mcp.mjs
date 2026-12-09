@@ -36,7 +36,7 @@ const env = { ...process.env, NONIO_PLUGIN_ROOT: join(here, '..') };
 
 function run(cmd, args) {
   const child = spawn(cmd, args, { stdio: 'inherit', shell: win, env });
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => child.kill(sig));
   child.on('exit', (code, signal) => process.exit(signal ? 1 : (code ?? 1)));
   return child;
 }
@@ -45,7 +45,7 @@ function viaNpx(seen) {
   if (seen.length) log(`no nonio ${version} installed (found ${seen.join(', ')}); trying npx`);
   const npx = join(dirname(process.execPath), win ? 'npx.cmd' : 'npx');
   const child = spawn(existsSync(npx) ? npx : 'npx', ['-y', pkg, 'mcp'], { stdio: 'inherit', shell: win, env });
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => child.kill(sig));
   child.on('error', (e) => log(`npx failed: ${e.message}`));
   child.on('exit', (code, signal) => {
     if (code) {
