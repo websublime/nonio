@@ -1464,6 +1464,7 @@ fn kind_name(k: SymbolKind) -> &'static str {
         SymbolKind::Type => "type",
         SymbolKind::Property => "property",
         SymbolKind::Component => "component",
+        SymbolKind::Section => "section",
     }
 }
 

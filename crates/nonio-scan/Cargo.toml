@@ -32,6 +32,8 @@ tree-sitter-java = "=0.23.5"
 tree-sitter-kotlin-ng = "=1.1.0"
 # Spring Boot and compose configuration (D37). MIT OR Apache-2.0.
 yaml-rust2 = { version = "0.13", default-features = false }
+# Markdown headings and links (D35). MIT.
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 pretty_assertions.workspace = true

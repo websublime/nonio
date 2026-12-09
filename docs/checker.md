@@ -44,7 +44,8 @@ climb out of it.
 ## Boxes
 
 A box is confirmed when its citations hold. A box that names its code (`symbol`, `<file>#<name>`, for example
-`src/api/orders.ts#createOrder` or `OrderService.java#OrderService.create`) also needs that symbol in the code facts,
+`src/api/orders.ts#createOrder`, `OrderService.java#OrderService.create`, or a section of a doc,
+`docs/guide.md#install`) also needs that symbol in the code facts,
 and is then proven by `fact`; a box with no symbol is proven by `text`.
 
 ## Arrows
@@ -54,7 +55,7 @@ An arrow's citations must hold first. Then, by kind:
 | Kind | Confirmed as `fact` when |
 |---|---|
 | `calls` | Both boxes name a symbol, and the facts have a call from inside the `from` symbol to the `to` symbol. Calls are resolved by scope, import or written type, never by name |
-| `imports` | The `from` box's file imports the `to` box's file |
+| `imports` | The `from` box's file imports the `to` box's file. For a Markdown file, an import is a link to that file ([The scanner](scanner.md#docs)) |
 | `request` | A request in the `from` box, or in a function it reaches through call facts, matches a route whose handler is the `to` box's symbol (below) |
 | `then` | Never: proven by its citations alone (`text`) |
 

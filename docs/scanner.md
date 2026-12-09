@@ -15,11 +15,12 @@ when something isn't literal text, or could be read two ways, it gives no fact r
 | `.java`, `.kt`, `.kts`, `.py` | `code2graph` precise tier behind an adapter (`GraphExtractor`, D14, D15) | Symbols, calls, imports; Spring routes, HTTP client requests and Spring Data tables in Java (routes in Kotlin too) |
 | `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` | YAML | Services |
 | `application.{yml,yaml,properties}`, `bootstrap.*` | YAML and properties | Spring Boot settings |
+| `.md`, `.markdown` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports |
 | `.go` | none yet | No facts; claims there are checked by their text |
 
 Symbol ids are `<path>#<name>`: `src/orders.ts#createOrder`, `OrderList.vue#refresh`,
-`OrderService.java#OrderService.create`, `main.py#get_user`. Imports are repo files, or `vendor:<package>` for a
-dependency.
+`OrderService.java#OrderService.create`, `main.py#get_user`, `docs/guide.md#getting-started`. Imports are repo files,
+or `vendor:<package>` for a dependency.
 
 Which files are read: in a git repo, what git tracks or would track (so installed packages and build output named in
 `.gitignore` are never read); elsewhere the folder is walked. Always left out: `.nonio/`, `dist/`, `build/`,
@@ -97,6 +98,24 @@ The text readers run on TS, JS and Vue files; in Java, Spring Data repositories 
 have no table facts yet. `.sql` schema files say which tables exist. For Spring Data, the entity is found the way Java finds it (import, same
 package, then a `.*` import), must be a JPA `@Entity` of the repo (`jakarta.persistence` or `javax.persistence`), and
 maps to `@Table(name = …)` when literal, else to its name in snake case.
+
+## Docs
+
+A Markdown file gives two kinds of fact (D35), so a doc can be a box of a map and its links can be arrows the code
+proves:
+
+- **Sections.** Each heading is a symbol named by its anchor as GitHub writes it: lower case, spaces to `-`,
+  punctuation dropped, and `-1`, `-2` for a heading that repeats. `## Facts contract` in `docs/arch.md` is
+  `docs/arch.md#facts-contract`. The section runs to the next heading of the same level or above, so on a map of a
+  change it counts as changed when any text under it is; re-wrapping the lines changes nothing.
+- **Links.** A link or an image whose target is a file of the repo is an import of that file, from a doc to a doc
+  or to code: `[scanner](../src/scan.ts)`, `[guide](guide.md#install)`, `![flow](img/flow.png)`, reference links.
+  The path is read from the file's folder, or from the repo root when it starts with `/`; the `#anchor` is not
+  checked.
+
+Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
+text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a
+code sample. Front matter is skipped. `.mdx` and HTML files are not read as docs yet.
 
 ## Entry points
 

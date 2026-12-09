@@ -12,10 +12,14 @@
 //! properties, typed locals) are filled from the declared types (D15). Spring MVC routes come from the annotations of
 //! Java and Kotlin controllers, literal paths only ([`spring_routes`]). [`Scanner`] sends each file to its backend.
 //! Go gets no facts yet.
+//!
+//! Markdown files give their headings as symbols and their links to files of the repo as imports ([`doc_facts`],
+//! D35).
 
 mod adapters;
 mod clients;
 mod config;
+mod docs;
 mod entries;
 mod extract;
 mod fallback;
@@ -39,6 +43,7 @@ use std::rc::Rc;
 
 use nonio_facts::{Extractor, FileFacts, RepoView};
 
+pub use docs::{doc_facts, is_doc_file, DOC_EXTENSIONS};
 pub use entries::{package_entries, PackageEntry};
 pub use extract::{extract_facts, ExtractContext, RoutePattern};
 pub use fallback::strip_comments;
@@ -60,13 +65,13 @@ pub fn is_code_file(path: &str) -> bool {
     CODE_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// Files another backend reads: Java, Kotlin and Python ([`GraphExtractor`]), and Go.
+/// Files another backend reads: Java, Kotlin and Python ([`GraphExtractor`]), Markdown ([`doc_facts`]), and Go.
 fn other_backend(path: &str) -> bool {
-    is_graph_file(path) || path.ends_with(".go")
+    is_graph_file(path) || is_doc_file(path) || path.ends_with(".go")
 }
 
 /// Facts for TS/JS files (and `.sql` schemas) of one repo, read with oxc. Java, Kotlin, Python and Go files get
-/// `None` (another backend reads them); any other file is read as TS/JS and, when it doesn't parse, through the
+/// `None` (another backend reads them), and so do Markdown files; any other file is read as TS/JS and, when it doesn't parse, through the
 /// regex fallback.
 ///
 /// Module resolution reads the repo on disk at `root` (tsconfig, package.json, workspaces), as it does for
@@ -172,7 +177,8 @@ fn nuxt_root(repo: &dyn RepoView, path: &str) -> Option<String> {
 
 const NUXT_CONFIGS: [&str; 4] = ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs", "nuxt.config.mts"];
 
-/// Every backend of one repo: Java, Kotlin and Python files go to [`GraphExtractor`], the rest to [`OxcExtractor`].
+/// Every backend of one repo: Java, Kotlin and Python files go to [`GraphExtractor`], Markdown to [`doc_facts`],
+/// the rest to [`OxcExtractor`].
 pub struct Scanner {
     oxc: OxcExtractor,
     graph: GraphExtractor,
@@ -204,6 +210,9 @@ impl Extractor for Scanner {
         if config::is_spring_config(path) {
             let spring = config::spring_config(path, source);
             return Some(FileFacts { hash: hash::hash_text(source), spring, ..FileFacts::empty(path) });
+        }
+        if is_doc_file(path) {
+            return Some(doc_facts(repo, path, source));
         }
         if is_graph_file(path) {
             self.graph.extract(repo, path, source)

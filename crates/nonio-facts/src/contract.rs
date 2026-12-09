@@ -17,6 +17,8 @@ pub enum SymbolKind {
     Type,
     Property,
     Component,
+    /// A heading of a Markdown file and the text under it (D35).
+    Section,
 }
 
 /// Byte offsets into the current text; never part of an id.
