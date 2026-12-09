@@ -12,6 +12,7 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use nonio_core::export::{export, ExportFormat};
 use nonio_server::channel::{Channel, ChannelOptions, PORT};
@@ -220,6 +221,7 @@ fn run_roots(args: Args) -> ExitCode {
 }
 
 fn run_mcp(args: Args) -> ExitCode {
+    let parent = parent_id();
     let rt = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {
@@ -227,7 +229,7 @@ fn run_mcp(args: Args) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    rt.block_on(async move {
+    let code = rt.block_on(async move {
         // stdout carries the protocol; nothing else may be written there.
         let given = args.repo.or_else(|| std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from));
         let cwd = std::env::current_dir().ok();
@@ -238,7 +240,16 @@ fn run_mcp(args: Args) -> ExitCode {
         o.port = args.port;
         o.viewer = Some(viewer());
         let channel = Channel::new(o);
-        let service = match channel.clone().serve(rmcp::transport::stdio()).await {
+        // Both stop nonio at any point, also before the agent has finished connecting.
+        let stop = stop_signal();
+        let orphaned = parent_gone(parent);
+        tokio::pin!(stop, orphaned);
+        let served = tokio::select! {
+            s = channel.clone().serve(rmcp::transport::stdio()) => s,
+            _ = &mut stop => return ExitCode::SUCCESS,
+            _ = &mut orphaned => return ExitCode::SUCCESS,
+        };
+        let service = match served {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("nonio: the MCP connection failed: {e}");
@@ -248,11 +259,42 @@ fn run_mcp(args: Args) -> ExitCode {
         let ct = service.cancellation_token();
         tokio::select! {
             _ = service.waiting() => {}
-            _ = stop_signal() => ct.cancel(),
+            _ = stop => ct.cancel(),
+            _ = orphaned => ct.cancel(),
         }
         channel.close().await;
         ExitCode::SUCCESS
-    })
+    });
+    // Tokio reads stdin on a blocking thread that can't be cancelled, and dropping the runtime waits for it. Stopped by
+    // a signal while the host keeps stdin open, nonio would wait there forever: stale servers, one per old chat
+    // (reported from VS Code, 2026-12-09). So don't wait for it.
+    rt.shutdown_timeout(Duration::from_millis(500));
+    code
+}
+
+fn parent_id() -> Option<u32> {
+    #[cfg(unix)]
+    {
+        Some(std::os::unix::process::parent_id())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Ends when the process that started nonio (`first`, read as nonio starts) has gone: the host or the plugin's
+/// launcher killed without a word, so no signal came and stdin may never close. An orphan is adopted by another
+/// process, so the parent's id changes. Never ends where the parent can't be read.
+async fn parent_gone(first: Option<u32>) {
+    let Some(first) = first else { return std::future::pending().await };
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if parent_id() != Some(first) {
+            eprintln!("nonio: the process that started nonio has gone; stopping");
+            return;
+        }
+    }
 }
 
 /// The variables that name the folder of the plugin nonio was started from: Agent Plugins' own, the names Cursor and
