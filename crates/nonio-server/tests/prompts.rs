@@ -168,3 +168,22 @@ fn a_context_map_s_prompt_is_the_answer_prompt_with_the_context_rules_added() {
     assert!(context.contains("at the `services:` line of the compose file"));
     assert!(!context.contains("This map is a container diagram"));
 }
+
+#[test]
+fn a_docs_map_s_prompt_is_the_answer_prompt_with_the_doc_rules_added() {
+    let (q, hints) = ("Which code does the guide point to?", "Ways in (entry points):\n  - route POST /x → a.ts#b\n");
+    let answer = maker_prompt_for(q, hints, Scope::Answer);
+    let docs = maker_prompt_for(q, hints, Scope::Docs);
+    // Every line of the answer prompt is still there, in order; the only lines added are the doc rules.
+    let added: Vec<&str> = {
+        let mut rest = answer.lines().peekable();
+        docs.lines().filter(|l| rest.next_if_eq(l).is_none()).collect()
+    };
+    let mut want: Vec<&str> = DOC_RULES.to_vec();
+    want.push("");
+    assert_eq!(added, want);
+    let at = |s: &str| docs.find(s).unwrap_or_else(|| panic!("{s}"));
+    assert!(at("## This map draws the documentation") < at("## Ways through"));
+    assert!(docs.contains("`<file>#<anchor>`") && docs.contains("is `imports`"));
+    assert!(!answer.contains("documentation next to the code"));
+}

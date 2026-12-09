@@ -26,7 +26,7 @@ release is enough when nothing platform-specific changed). Copy
 
    On Windows, run it from Git Bash. The repo has Vue, React, Next and Nuxt screens, a Spring (Java) and a Kotlin
    backend, a Spring Cloud Gateway (`gw/`), a Java `WebClient`, a Spring Data repository, a `docker-compose.yml` with
-   Postgres and Redis, and one HTML page (`web/index.html`). CI runs this script and the export step below
+   Postgres and Redis, one HTML page (`web/index.html`) and two Markdown pages (`docs/`). CI runs this script and the export step below
    (`crates/nonio-cli/tests/hosts_test.rs`), so the repo is the same in every host.
 3. For the screens step, have Chrome, Chromium, Edge or Brave installed (or name one with `NONIO_CHROME`).
 4. Install the plugin in the host (the README lists the command for each) and open `~/nonio-shop` as the project.
@@ -71,6 +71,7 @@ Ask each in a new chat, in these words. Each one is a `nonio_map` call; the agen
 | 4 | Proposal | "How would we add a refund button that calls a new refund endpoint?" | Today's code as it is, with the refund button and endpoint drawn as proposed |
 | 5 | Known absence | "Does the FakePay button reach the invoice controller?" | No confirmed arrow: `FakePay` posts through a local object called `axios`, not the library |
 | 6 | Inventory | "Show me every HTTP route in this repo." | `inventory: true` in the `nonio_map` call; one box per route, more than 12 boxes allowed (up to 40) |
+| 6b | Docs | "What do the docs say about orders and payments, and which code do they point to?" | `docs: true` in the `nonio_map` call; sections of `docs/orders.md` and `docs/payments.md` as boxes named by `symbol` (`docs/orders.md#listing-orders`). Confirmed from facts (`imports`): orders → `OrderController` (the link), orders → payments (the link to `payments.md`), payments → `PayButton`. Not confirmed if drawn as `imports`: payments → `InvoiceController` (named in the text, not linked), anything → `refunds.md` (the page isn't there), any arrow from code to a doc |
 
 ## C. The checker's rules for requests (phase 10)
 
@@ -183,7 +184,7 @@ rest is what CI simulates or what the host's docs say.
 | Feature | Steps | Also in CI |
 | --- | --- | --- |
 | Host profile, client name, repo and folder | A | `nonio-server/tests/channel.rs`, `host.rs`; `nonio-cli/tests/mcp.rs` |
-| `nonio_map`, `nonio_next`, `nonio_submit` | 1 to 11e | `channel.rs` |
+| `nonio_map`, `nonio_next`, `nonio_submit` | 1 to 11e (6b included) | `channel.rs` |
 | `nonio_fail` | When the agent gives up; the page shows why | `channel.rs` |
 | `nonio_more` (parts) | Any map that came in parts, chat hosts | `request.rs` |
 | `nonio_ask` | 14, chat hosts | `channel.rs` (Codex) |
@@ -192,6 +193,7 @@ rest is what CI simulates or what the host's docs say.
 | `nonio_open` | 23 | `channel.rs` |
 | Maps: how it works, changes, journey, proposal, absence | 1 to 5 | `nonio-core/tests/check.rs`, `changes.rs`, `proposals.rs` |
 | Inventory (D33) | 6 | `channel.rs` |
+| Docs as facts (D35): sections, links, `docs: true` | 6b | `nonio-scan/tests/docs.rs`, `nonio-core/tests/docs.rs`; `channel.rs`, `prompts.rs`, `hints.rs`; `hosts_test.rs` (the table of 6b) |
 | Requests: routes, clients, wrappers | 1, 5, 9 | `routes.rs` |
 | Gateway, Java HTTP clients, base in a variable, host, method (D37) | 7 to 9 | `routes.rs` |
 | Spring Data tables (D36) | 10, 11 | unit tests in `nonio-scan/src/spring_data.rs`, `containers.rs` |

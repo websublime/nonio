@@ -74,6 +74,18 @@ container map, and a container opens a map of how it works inside. See [Containe
 one its own box, up to 40, grouped by area, instead of the usual short answer (D33). Without the flag, the map
 rules are the original's.
 
+## The docs next to the code
+
+"What do the docs say about payments, and which code do they point to?", "How do the pages of the guide link to each
+other?". The agent passes `docs: true` to `nonio_map`. Sections of Markdown files become boxes (`symbol`
+`docs/guide.md#install`, the anchor as GitHub writes it), and a link from a doc to another doc or to a code file is an
+`imports` arrow the checker confirms from the link itself (D35). So a doc that links to a file that is gone shows as
+an unconfirmed arrow, and on a map of a change a section shows as changed when its text is.
+
+Only links are facts. A path or a function named in the text, a link to a website, and two pages being about the
+same thing are drawn as `then`, proven by their text. Without the flag the map rules are the original's; the agent
+can still cite a line of a doc as evidence. See [The scanner](scanner.md#docs).
+
 ## A proposal (how a change would look)
 
 "How would we add a refund button that calls a new refund endpoint?". The map draws the code as it is, with the
