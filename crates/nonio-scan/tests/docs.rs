@@ -1,0 +1,198 @@
+//! Markdown files as facts (D35): headings are symbols, links to files of the repo are imports.
+
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use nonio_facts::{Extractor, RepoView, SymbolKind};
+use nonio_scan::{doc_facts, is_doc_file, OxcExtractor, Scanner};
+use pretty_assertions::assert_eq;
+
+struct Files(HashSet<&'static str>);
+
+impl RepoView for Files {
+    fn exists(&self, path: &str) -> bool {
+        self.0.contains(path)
+    }
+    fn text(&self, _path: &str) -> Option<Rc<str>> {
+        None
+    }
+}
+
+fn repo() -> Files {
+    Files(
+        [
+            "README.md",
+            "docs/guide.md",
+            "docs/arch.md",
+            "docs/img/flow.png",
+            "docs/my file.md",
+            "src/scan.ts",
+            "LICENSE",
+        ]
+        .into(),
+    )
+}
+
+fn imports(path: &str, source: &str) -> Vec<String> {
+    doc_facts(&repo(), path, source).imports.into_iter().map(|i| i.to).collect()
+}
+
+fn sections(source: &str) -> Vec<(String, Option<String>)> {
+    doc_facts(&repo(), "docs/arch.md", source).symbols.into_iter().map(|s| (s.name, s.parent)).collect()
+}
+
+#[test]
+fn knows_markdown_files_by_extension() {
+    assert!(is_doc_file("README.md") && is_doc_file("docs/a.markdown") && is_doc_file("NOTES.MD"));
+    assert!(!is_doc_file("page.mdx") && !is_doc_file("index.html") && !is_doc_file("md"));
+}
+
+#[test]
+fn a_heading_is_a_section_named_by_its_github_anchor() {
+    let src = "# The Facts contract\n\ntext\n\n## `SymbolFact` & friends!\n\nSetext heading\n--------------\n\n### Rotas não literais\n";
+    let facts = doc_facts(&repo(), "docs/arch.md", src);
+    let got: Vec<(&str, &str, SymbolKind)> =
+        facts.symbols.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.kind)).collect();
+    assert_eq!(
+        got,
+        [
+            ("docs/arch.md#the-facts-contract", "the-facts-contract", SymbolKind::Section),
+            ("docs/arch.md#symbolfact--friends", "symbolfact--friends", SymbolKind::Section),
+            ("docs/arch.md#setext-heading", "setext-heading", SymbolKind::Section),
+            ("docs/arch.md#rotas-não-literais", "rotas-não-literais", SymbolKind::Section),
+        ]
+    );
+    assert!(facts.symbols.iter().all(|s| s.exported && s.file == "docs/arch.md"));
+}
+
+#[test]
+fn repeated_headings_are_numbered_as_github_numbers_them() {
+    let src = "# Usage\n## Example\n# Other\n## Example\n## Example\n## Example-1\n";
+    let names: Vec<String> = sections(src).into_iter().map(|s| s.0).collect();
+    assert_eq!(names, ["usage", "example", "other", "example-1", "example-2", "example-1-1"]);
+}
+
+#[test]
+fn a_section_s_parent_is_the_heading_above_it() {
+    let src = "## Before any title\n# Title\n## A\n#### Deep\n### B\n## C\n";
+    let at = |name: &str| Some(format!("docs/arch.md#{name}"));
+    assert_eq!(
+        sections(src),
+        [
+            ("before-any-title".to_string(), None),
+            ("title".to_string(), None),
+            ("a".to_string(), at("title")),
+            ("deep".to_string(), at("a")),
+            ("b".to_string(), at("a")),
+            ("c".to_string(), at("title")),
+        ]
+    );
+}
+
+#[test]
+fn a_section_runs_to_the_next_heading_of_its_level_or_above() {
+    let src = "# Title\nintro\n## A\na text\n### A1\ndeep\n## B\nb text\n";
+    let facts = doc_facts(&repo(), "docs/arch.md", src);
+    let text = |name: &str| {
+        let s = facts.symbols.iter().find(|s| s.name == name).unwrap();
+        &src[s.span.start..s.span.end]
+    };
+    assert_eq!(text("title"), src);
+    assert_eq!(text("a"), "## A\na text\n### A1\ndeep\n");
+    assert_eq!(text("a1"), "### A1\ndeep\n");
+    assert_eq!(text("b"), "## B\nb text\n");
+}
+
+#[test]
+fn the_hashes_follow_the_text_of_the_section_and_not_its_layout() {
+    let symbol = |src: &str, name: &str| {
+        doc_facts(&repo(), "docs/arch.md", src).symbols.into_iter().find(|s| s.name == name).unwrap()
+    };
+    let before = "# Title\n## A\none two\n## B\nthree\n";
+    let a = symbol(before, "a");
+    // Re-wrapped text and text added elsewhere leave the section as it was.
+    let moved = symbol("# Title\nnew intro\n## A\n\none\ntwo\n\n## B\nthree four\n", "a");
+    assert_eq!((&a.sig_hash, &a.body_hash), (&moved.sig_hash, &moved.body_hash));
+    assert_ne!(a.span, moved.span);
+    // New words under the heading change the body; a new level changes the signature.
+    let edited = symbol("# Title\n## A\none two three\n## B\nthree\n", "a");
+    assert_eq!(a.sig_hash, edited.sig_hash);
+    assert_ne!(a.body_hash, edited.body_hash);
+    assert_ne!(a.sig_hash, symbol("# Title\n### A\none two\n## B\nthree\n", "a").sig_hash);
+    // A change in a subsection is a change in the section that holds it.
+    assert_ne!(symbol(before, "title").body_hash, symbol("# Title\n## A\none 2\n## B\nthree\n", "title").body_hash);
+}
+
+#[test]
+fn front_matter_code_and_html_make_no_headings() {
+    let src = "---\ntitle: Guide\n---\n\n# Real\n\n```md\n# In a fence\n```\n\n    # Indented code\n\n<h2>Raw HTML</h2>\n\n<!-- # comment -->\n\n# 🎉\n";
+    assert_eq!(sections(src), [("real".to_string(), None)]);
+}
+
+#[test]
+fn a_link_to_a_file_of_the_repo_is_an_import() {
+    let src = [
+        "See the [guide](guide.md), the [scanner](../src/scan.ts#L10) and [the license](/LICENSE).",
+        "![flow](./img/flow.png \"The flow\")",
+        "A [reference link][arch] and a [file with a space](my%20file.md?plain=1).",
+        "| table | [cell](../README.md) |",
+        "|---|---|",
+        "",
+        "[arch]: ./arch.md#facts",
+    ]
+    .join("\n");
+    assert_eq!(
+        imports("docs/index.md", &src),
+        [
+            "docs/guide.md",
+            "src/scan.ts",
+            "LICENSE",
+            "docs/img/flow.png",
+            "docs/arch.md",
+            "docs/my file.md",
+            "README.md"
+        ]
+    );
+    assert!(doc_facts(&repo(), "docs/index.md", &src).imports.iter().all(|i| !i.type_only));
+}
+
+#[test]
+fn each_file_is_imported_once_and_a_file_never_imports_itself() {
+    let src = "[a](guide.md) [b](./guide.md#x) [self](arch.md#top) [anchor](#top) [again](../docs/guide.md)";
+    assert_eq!(imports("docs/arch.md", src), ["docs/guide.md"]);
+}
+
+#[test]
+fn what_is_not_a_path_to_a_file_that_exists_is_no_import() {
+    let src = [
+        "[gone](missing.md) [folder](../src) [folder](../src/) [out](../../etc/passwd) [root](/)",
+        "[site](https://example.com/docs/guide.md) [mail](mailto:a@example.com) [host](//example.com/guide.md)",
+        "[win](..\\src\\scan.ts) [bad escape](%ff.md) [empty]()",
+        "Inline code `guide.md` and `src/scan.ts`, a bare path src/scan.ts, <a href=\"guide.md\">raw HTML</a>.",
+        "",
+        "```md",
+        "[in a fence](guide.md)",
+        "```",
+        "",
+        "    [indented code](guide.md)",
+        "",
+        "[unused]: guide.md",
+    ]
+    .join("\n");
+    assert_eq!(imports("docs/arch.md", &src), Vec::<String>::new());
+}
+
+#[test]
+fn code_samples_in_a_doc_are_not_read_as_code() {
+    // Before D35 a Markdown file was read as TS/JS, so an import in a code sample became an import of the doc.
+    let src = "# Use\n\n```ts\nimport { scan } from '../src/scan';\nexport function f() {}\n```\n";
+    let root = tempfile::tempdir().unwrap();
+    let scanner = Scanner::new(root.path(), ["docs/arch.md", "src/scan.ts"]);
+    let facts = scanner.extract(&repo(), "docs/arch.md", src).unwrap();
+    assert_eq!(facts.imports, []);
+    assert_eq!(facts.symbols.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["docs/arch.md#use"]);
+    assert!(facts.calls.is_empty() && facts.routes.is_empty() && facts.entries.is_empty());
+    assert!(!facts.hash.is_empty());
+    // The oxc backend on its own leaves Markdown to the scanner.
+    assert!(OxcExtractor::new(root.path()).extract(&repo(), "docs/arch.md", src).is_none());
+}
