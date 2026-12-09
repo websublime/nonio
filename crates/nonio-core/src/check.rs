@@ -19,7 +19,9 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::base::{commit_info, line_diff, BaseReader};
-use crate::format::{split_root, CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, NodeKind, ProposalKind};
+use crate::format::{
+    split_root, CodeMap, EdgeKind, Evidence, MapAbsence, MapEdge, MapNode, NodeKind, ProposalKind, Root,
+};
 use crate::repo::{is_secret_path, list_repo_files, Reader, RepoReader, DEFAULT_IGNORE};
 use crate::screens::{check_page, check_screen, PageCheck, ScreenCheck};
 
@@ -424,8 +426,8 @@ struct Compare<'s, 'a> {
     base: Option<&'s Side<'a>>,
 }
 
-/// Check every claim of `map` against the repo at `root`, with facts from `extractor`.
-pub fn check(
+/// Check every claim of a map of one root against the repo at `root`, with facts from `extractor`.
+fn check_one(
     map: &CodeMap,
     root: &Path,
     extractor: &dyn Extractor,
@@ -437,39 +439,13 @@ pub fn check(
     let cmp = map.since.as_deref().map(|reference| Compare { reference, base: base.as_ref() });
     let by_id: HashMap<&str, &MapNode> = map.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
 
-    // A claim in another root (D20) can't be read yet: say so rather than that its file is missing.
-    let roots = map.roots.as_deref();
-    let elsewhere = |files: &mut dyn Iterator<Item = &str>| {
-        for f in files {
-            if let Some(id) = split_root(roots, f).0 {
-                return Some(id.to_string());
-            }
-        }
-        None
-    };
-    let not_yet = |id: String| {
-        fail(Vec::new(), vec![format!("this version of nonio reads only the map's first root, not root \"{id}\"")])
-    };
     let mut nodes = IndexMap::new();
     for n in &map.nodes {
-        let mut files = n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|e| e.file.as_str()));
-        let c = match elsewhere(&mut files) {
-            Some(id) => not_yet(id),
-            None => check_node(n, &now, cmp.as_ref(), window),
-        };
-        nodes.insert(n.id.clone(), c);
+        nodes.insert(n.id.clone(), check_node(n, &now, cmp.as_ref(), window));
     }
     let mut edges = IndexMap::new();
     for e in &map.edges {
-        let ends = [&e.from, &e.to].into_iter().filter_map(|id| by_id.get(id.as_str()));
-        let mut files = e.evidence.iter().map(|x| x.file.as_str()).chain(
-            ends.flat_map(|n| n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|x| x.file.as_str()))),
-        );
-        let c = match elsewhere(&mut files) {
-            Some(id) => not_yet(id),
-            None => check_edge(e, &by_id, &now, cmp.as_ref(), window),
-        };
-        edges.insert(e.id.clone(), c);
+        edges.insert(e.id.clone(), check_edge(e, &by_id, &now, cmp.as_ref(), window));
     }
     let mut absences = IndexMap::new();
     if !map.absences.is_empty() {
@@ -505,6 +481,26 @@ pub fn check(
         }
     }
 
+    let tour = tour_of(map, &nodes, &edges, &absences);
+
+    let summary = summary_of(&nodes, &edges, &absences, cmp.is_some());
+    let since = cmp.as_ref().map(|c| {
+        let commit = readers.base.as_ref().map(|b| b.commit().to_string());
+        let info = commit.as_deref().map(|commit| commit_info(readers.now.root(), commit)).unwrap_or_default();
+        SinceCheck { reference: c.reference.to_string(), commit, date: info.date, subject: info.subject }
+    });
+    Ok(CheckReport { nodes, edges, absences, tour, screens, summary, since })
+}
+
+type Claims = IndexMap<String, ClaimCheck>;
+
+/// Whether each tour stop points only at confirmed claims.
+fn tour_of(
+    map: &CodeMap,
+    nodes: &Claims,
+    edges: &Claims,
+    absences: &IndexMap<String, AbsenceCheck>,
+) -> IndexMap<String, TourCheck> {
     let mut tour = IndexMap::new();
     for t in &map.tour {
         let unconfirmed: Vec<String> = t
@@ -533,6 +529,15 @@ pub fn check(
         tour.insert(t.id.clone(), TourCheck { status, unconfirmed });
     }
 
+    tour
+}
+
+fn summary_of(
+    nodes: &Claims,
+    edges: &Claims,
+    absences: &IndexMap<String, AbsenceCheck>,
+    with_changes: bool,
+) -> Summary {
     let statuses: Vec<Status> = nodes
         .values()
         .map(|c| c.status)
@@ -548,7 +553,7 @@ pub fn check(
             ProposalState::Done => proposals.done += 1,
         }
     }
-    let changes = cmp.as_ref().map(|_| {
+    let changes = with_changes.then(|| {
         let mut c = ChangeCount::default();
         for k in claims().filter_map(|c| c.change.as_ref().map(|x| x.kind)) {
             match k {
@@ -560,20 +565,176 @@ pub fn check(
         c
     });
     let (confirmed, unconfirmed) = (count(Status::Confirmed), count(Status::Unconfirmed));
-    let since = cmp.as_ref().map(|c| {
-        let commit = readers.base.as_ref().map(|b| b.commit().to_string());
-        let info = commit.as_deref().map(|commit| commit_info(readers.now.root(), commit)).unwrap_or_default();
-        SinceCheck { reference: c.reference.to_string(), commit, date: info.date, subject: info.subject }
-    });
-    Ok(CheckReport {
-        nodes,
-        edges,
-        absences,
-        tour,
-        screens,
-        summary: Summary { claims: confirmed + unconfirmed, confirmed, unconfirmed, proposals, changes },
-        since,
-    })
+    Summary { claims: confirmed + unconfirmed, confirmed, unconfirmed, proposals, changes }
+}
+
+/// A root of a map besides the first (D20): its id in the map, the folder it is read from, and the facts of its code.
+pub struct OtherRoot<'a> {
+    pub id: &'a str,
+    pub dir: &'a Path,
+    pub extractor: &'a dyn Extractor,
+}
+
+/// Check every claim of `map` against the repo at `root`, with facts from `extractor`.
+pub fn check(
+    map: &CodeMap,
+    root: &Path,
+    extractor: &dyn Extractor,
+    options: &CheckOptions,
+) -> std::io::Result<CheckReport> {
+    check_roots(map, root, extractor, &[], options)
+}
+
+/// Where a claim's code is: the first root (`None`), one other root, or more than one.
+#[derive(Clone, PartialEq, Eq)]
+enum Place {
+    One(Option<String>),
+    Several,
+}
+
+fn place_of<'m>(roots: Option<&[Root]>, files: impl Iterator<Item = &'m str>) -> Place {
+    let mut at: Option<Option<&str>> = None;
+    for f in files {
+        let here = split_root(roots, f).0;
+        match at {
+            None => at = Some(here),
+            Some(a) if a != here => return Place::Several,
+            _ => {}
+        }
+    }
+    Place::One(at.flatten().map(str::to_string))
+}
+
+/// Where an arrow's code is: its own evidence and both of its ends.
+fn edge_place(roots: Option<&[Root]>, nodes: &HashMap<String, Place>, e: &MapEdge) -> Place {
+    let ends = [&e.from, &e.to].into_iter().filter_map(|id| nodes.get(id.as_str()).cloned());
+    let own = (!e.evidence.is_empty()).then(|| place_of(roots, e.evidence.iter().map(|x| x.file.as_str())));
+    let mut at: Option<Place> = None;
+    for p in own.into_iter().chain(ends) {
+        if p == Place::Several {
+            return p;
+        }
+        match &at {
+            None => at = Some(p),
+            Some(a) if *a != p => return Place::Several,
+            _ => {}
+        }
+    }
+    at.unwrap_or(Place::One(None))
+}
+
+fn node_files(n: &MapNode) -> impl Iterator<Item = &str> {
+    n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|e| e.file.as_str()))
+}
+
+fn strip<'p>(roots: Option<&[Root]>, path: &'p str) -> &'p str {
+    split_root(roots, path).1
+}
+
+/// Check every claim of a map that may read several roots (D20). Each box and arrow is checked in the root its code
+/// is in, against that root's facts, as a map of that root alone; `roots` holds the roots after the first that are
+/// here to read. Gaps, screens and pages are read in the first root.
+pub fn check_roots(
+    map: &CodeMap,
+    root: &Path,
+    extractor: &dyn Extractor,
+    roots: &[OtherRoot<'_>],
+    options: &CheckOptions,
+) -> std::io::Result<CheckReport> {
+    let declared = map.roots.as_deref();
+    let Some(others) = declared.filter(|r| r.len() > 1).map(|r| &r[1..]) else {
+        return check_one(map, root, extractor, options);
+    };
+    let node_place: HashMap<String, Place> =
+        map.nodes.iter().map(|n| (n.id.clone(), place_of(declared, node_files(n)))).collect();
+    let edge_place = |e: &MapEdge| edge_place(declared, &node_place, e);
+    let home_place = Place::One(None);
+
+    // The first root: everything but the boxes and arrows of other roots.
+    let mut home = map.clone();
+    home.nodes.retain(|n| node_place[&n.id] == home_place);
+    home.edges.retain(|e| edge_place(e) == home_place);
+    let mut report = check_one(&home, root, extractor, options)?;
+
+    let mut checked: HashMap<String, ClaimCheck> = HashMap::new();
+    let mut checked_edges: HashMap<String, ClaimCheck> = HashMap::new();
+    for decl in others {
+        let id = decl.id.as_str();
+        let here = Place::One(Some(id.to_string()));
+        let mut sub = map.clone();
+        sub.nodes.retain(|n| node_place[&n.id] == here);
+        sub.edges.retain(|e| edge_place(e) == here);
+        if sub.nodes.is_empty() && sub.edges.is_empty() {
+            continue;
+        }
+        let Some(other) = roots.iter().find(|r| r.id == id) else {
+            let why = format!(
+                "root \"{id}\" isn't here to read: declare it in .nonio/roots.json and run `nonio roots update`"
+            );
+            for n in &sub.nodes {
+                checked.insert(n.id.clone(), fail(Vec::new(), vec![why.clone()]));
+            }
+            for e in &sub.edges {
+                checked_edges.insert(e.id.clone(), fail(Vec::new(), vec![why.clone()]));
+            }
+            continue;
+        };
+        for n in &mut sub.nodes {
+            n.symbol = n.symbol.as_deref().map(|s| strip(declared, s).to_string());
+            for e in &mut n.evidence {
+                e.file = strip(declared, &e.file).to_string();
+            }
+            n.screen = None;
+        }
+        for e in &mut sub.edges {
+            for x in &mut e.evidence {
+                x.file = strip(declared, &x.file).to_string();
+            }
+        }
+        sub.roots = None;
+        sub.since = decl.since.clone();
+        sub.absences.clear();
+        sub.tour.clear();
+        sub.pages = None;
+        let r = check_one(&sub, other.dir, other.extractor, options)?;
+        let prefix = |mut c: ClaimCheck| {
+            for e in &mut c.evidence {
+                e.file = format!("{id}:{}", e.file);
+            }
+            c.reasons = c.reasons.into_iter().map(|x| format!("{id}: {x}")).collect();
+            c
+        };
+        checked.extend(r.nodes.into_iter().map(|(k, c)| (k, prefix(c))));
+        checked_edges.extend(r.edges.into_iter().map(|(k, c)| (k, prefix(c))));
+    }
+
+    // In the map's order, with what no one root can prove yet.
+    let mut nodes = IndexMap::new();
+    for n in &map.nodes {
+        let c = match &node_place[&n.id] {
+            Place::Several => fail(Vec::new(), vec!["a box cites code in more than one root".into()]),
+            Place::One(None) => report.nodes.shift_remove(&n.id).expect("checked in the first root"),
+            Place::One(Some(_)) => checked.remove(&n.id).expect("checked in its root"),
+        };
+        nodes.insert(n.id.clone(), c);
+    }
+    let mut edges = IndexMap::new();
+    for e in &map.edges {
+        let c = match edge_place(e) {
+            Place::Several => {
+                fail(Vec::new(), vec!["this version of nonio doesn't yet prove an arrow between roots".into()])
+            }
+            Place::One(None) => report.edges.shift_remove(&e.id).expect("checked in the first root"),
+            Place::One(Some(_)) => checked_edges.remove(&e.id).expect("checked in its root"),
+        };
+        edges.insert(e.id.clone(), c);
+    }
+    let with_changes = map.since.is_some() || others.iter().any(|r| r.since.is_some());
+    report.tour = tour_of(map, &nodes, &edges, &report.absences);
+    report.summary = summary_of(&nodes, &edges, &report.absences, with_changes);
+    report.nodes = nodes;
+    report.edges = edges;
+    Ok(report)
 }
 
 /// A proposal the code has already settled: an addition it has, or a change or removal whose cited code isn't there.

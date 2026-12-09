@@ -275,3 +275,26 @@ async fn keeps_the_branches_through_making_the_map_and_checks_every_part_of_it()
     assert!(p.contains("\"branch\":\"Writes a note instead\""));
     assert!(p.contains("carries the `branch` it is on"));
 }
+
+// Several roots (D20).
+
+#[test]
+fn a_map_reads_the_roots_declared_in_roots_json() {
+    let (home, api) = (copy_care_app(), copy_care_app());
+    let mut m = care_map_json();
+    m["roots"] = json!([{ "id": "web" }, { "id": "api" }]);
+    for n in m["nodes"].as_array_mut().unwrap().iter_mut().filter(|n| n["id"] == "u3") {
+        n["symbol"] = json!("api:src/email/send.ts#sendEmail");
+        n["evidence"][0]["file"] = json!("api:src/email/send.ts");
+    }
+    let map = nonio_core::parse_map(&m).unwrap();
+    let not_here = nonio_server::maker::check_map(&map, home.path()).unwrap();
+    assert!(not_here.nodes["u3"].reasons[0].starts_with("root \"api\" isn't here to read"));
+
+    std::fs::create_dir_all(home.path().join(".nonio")).unwrap();
+    let roots = json!({ "roots": [{ "id": "api", "path": api.path() }] });
+    std::fs::write(home.path().join(".nonio/roots.json"), roots.to_string()).unwrap();
+    let r = nonio_server::maker::check_map(&map, home.path()).unwrap();
+    assert_eq!(r.nodes["u3"].status, Status::Confirmed, "{:?}", r.nodes["u3"].reasons);
+    assert_eq!(r.nodes["u3"].evidence[0].file, "api:src/email/send.ts");
+}
