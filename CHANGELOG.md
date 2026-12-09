@@ -1,3 +1,41 @@
+## 0.1.8 (2026-12-09)
+
+### Fixes
+
+#### Markdown docs as facts
+
+The scanner now reads Markdown files (`.md`, `.markdown`): each heading is a section a box can name as its `symbol`
+(`docs/guide.md#install`, named as GitHub names the anchor), and each link to a file of the repo is an import. So an
+`imports` arrow from a doc to another doc, or to the code it links to, is proven by fact, and stops being confirmed
+when the file is gone. On a map of a change, a section counts as changed when the text under its heading is. A path
+or a name written in the text is never a link. Code samples in a doc are no longer read as code.
+
+#### Documentation for C4 context maps, zooming and maps across several repos
+
+The docs now cover the C4 context level (`level: "context"`), arrows to outside systems, zooming between levels on the
+page, exporting context maps, maps that read several repos (`.nonio/roots.json`, `nonio roots`) and how `nonio mcp`
+stops. `nonio --help` and the `nonio_export` tool say that context maps export too.
+
+#### Maps that draw the docs: `docs: true` on `nonio_map`
+
+For a question about the documentation, the agent passes `docs: true`: the map rules gain a section on drawing
+Markdown sections as boxes and their links as `imports` arrows, and the head start lists each doc's sections and the
+files it links to. Without the flag the prompt is unchanged. When a box names a section a doc doesn't have, the
+repair round sends back the sections it has. The host check has a docs step (6b).
+
+#### Zoom buttons, an overview, a picture of the map and the keyboard
+
+The page now has buttons to zoom in, zoom out and show the whole map, a button that saves the
+whole map as a PNG, and a map with more than 12 boxes gets a small
+overview in the corner to move around in. Tab moves between boxes and arrows, Enter or Space selects the one in focus,
+and each says what it is to a screen reader. The viewer moved to React Flow 13.
+
+#### A smaller binary, and notices for the viewer's libraries
+
+The viewer no longer ships its source maps inside the `nonio` binary: what the binary carries of the viewer went from
+8.5 MB to 2.1 MB. `NOTICE` now lists the libraries bundled in the viewer with their licenses, including elkjs (Eclipse
+Public License 2.0) and where its source code is.
+
 ## 0.1.7 (2026-12-09)
 
 ### Features
