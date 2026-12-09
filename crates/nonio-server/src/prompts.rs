@@ -221,6 +221,27 @@ pub fn maker_prompt(question: &str, head_start: &str) -> String {
 }
 
 /// The maker prompt for a map of the given scope; [`Scope::Answer`] is the base prompt, unchanged.
+/// What the model needs to make a map that reads more repos than this one (D20).
+pub fn roots_section(home: &str, others: &[crate::maker::HereRoot]) -> String {
+    let mut out = vec![
+        "## Other repos".to_string(),
+        format!(
+            "Besides this repo (`{home}`), this map can read these repos, each a folder you can Read, Grep and Glob:"
+        ),
+    ];
+    for r in others {
+        out.push(format!("- `{}`: {}", r.id, r.dir.display()));
+    }
+    out.extend([
+        String::new(),
+        "- A path in another repo starts with its id and `:`, in evidence, symbols and screens: `api:src/orders/OrderController.java`, `api:src/orders/OrderController.java#OrderController.list`. A path with no prefix is in this repo.".to_string(),
+        "- Draw a repo's own boxes and arrows as you would in this one. An arrow between two repos is a `request` (a call over HTTP, from the box that makes it to the container or route handler that answers it) or `then`; never `calls` or `imports`, since code in two repos only talks through requests.".to_string(),
+        "- Proposals and fixes change only this repo, not the others.".to_string(),
+        "- Don't write `roots`: nonio adds it from the prefixes you use.".to_string(),
+    ]);
+    out.join("\n")
+}
+
 pub fn maker_prompt_for(question: &str, head_start: &str, scope: Scope) -> String {
     let mut out = vec![
         "You make a map that answers a question about this codebase, for someone semi-technical. Explore with Read, Grep and Glob, then return the map as JSON. You cannot edit anything.".to_string(),

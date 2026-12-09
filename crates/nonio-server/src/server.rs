@@ -24,7 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
 use nonio_core::base::resolve_commit;
-use nonio_core::code::{code_for_notes, code_of, CodeNote, When};
+use nonio_core::code::{code_for_notes, CodeNote, When};
 use nonio_core::format::QUESTION_MAX;
 use nonio_core::repo::{list_repo_files, DEFAULT_IGNORE};
 use nonio_core::screens::{capture_paths, read_capture, repo_image};
@@ -42,7 +42,7 @@ use crate::explainer::{answer, Answer, AnswerOptions, OfferStatus, Selection};
 use crate::export::{export_saved, file_of as export_file_of};
 use crate::fixes::{apply_fix, connect_after_fix, undo_fix, AppliedFix, FixProposal};
 use crate::host::{Asks, PageAgent};
-use crate::maker::{check_map, make_map, MakeOptions};
+use crate::maker::{check_map, code_of_item, make_map, readable_roots, MakeOptions};
 use crate::prompts::{EarlierTurn, OtherMap, Scope};
 use crate::step::ask_about_step;
 use crate::store::{FixStatus, MapMeta, ParentMap, SavedFix, Store, StoredMap};
@@ -1206,11 +1206,10 @@ async fn api(
             let stored = inner.store.get(map_id).ok_or_else(|| HttpError::not_found("No code to show for that."))?;
             let when = if q.get("when").map(String::as_str) == Some("before") { When::Before } else { When::Now };
             let item = q.get("item").map(String::as_str).unwrap_or("");
-            let scanner = Scanner::new(&inner.root, list_repo_files(&inner.root, DEFAULT_IGNORE));
-            let view = code_of(&stored.map, &inner.root, &scanner, item, when)
+            let view = code_of_item(&stored.map, &inner.root, item, when)
                 .map_err(internal)?
                 .ok_or_else(|| HttpError::not_found("No code to show for that."))?;
-            return ok(with_root(to_value(&view), &inner.root));
+            return ok(with_roots(with_root(to_value(&view), &inner.root), &inner.root));
         }
         (["answers", answer_id, "code"], &Method::GET) => {
             let notes: Vec<CodeNote> = inner
@@ -1281,6 +1280,16 @@ async fn api(
         _ => {}
     }
     none()
+}
+
+/// Where each other root is (D20), so the page can open `api:src/x.ts` in the editor.
+fn with_roots(mut v: Value, root: &Path) -> Value {
+    let roots: serde_json::Map<String, Value> =
+        readable_roots(root).into_iter().map(|r| (r.id, json!(r.dir.to_string_lossy()))).collect();
+    if let (Value::Object(o), false) = (&mut v, roots.is_empty()) {
+        o.insert("roots".into(), Value::Object(roots));
+    }
+    v
 }
 
 fn with_root(mut v: Value, root: &Path) -> Value {

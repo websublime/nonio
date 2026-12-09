@@ -3,7 +3,7 @@
 // here decides what is real. Each block links out to the person's own editor at that line.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import { EDITORS, editorUrl, type EditorId } from './editor';
+import { EDITORS, editorUrl, whereIs, type EditorId } from './editor';
 import { highlightLines, languageOf } from './highlight';
 import type { CodeBlock, CodeView } from './types';
 
@@ -21,7 +21,7 @@ function useEditor(): [EditorId, (id: EditorId) => void] {
   return [editor, (id) => { store('nonio-editor', id); setEditor(id); }];
 }
 
-type Loaded = (CodeView & { root: string }) | null;
+type Loaded = (CodeView & { root: string; roots?: Record<string, string> }) | null;
 /** `undefined` while loading, `null` when there is nothing to show. `stamp` changes when the code may have. */
 function useCode(load: () => Promise<Loaded>, deps: readonly unknown[]): Loaded | undefined {
   const [view, setView] = useState<Loaded | undefined>(undefined);
@@ -36,7 +36,7 @@ function useCode(load: () => Promise<Loaded>, deps: readonly unknown[]): Loaded 
 
 const at = (file: string, line: number) => `${file}:${line}`;
 
-function Block({ block, root, editor, before }: { block: CodeBlock; root: string; editor: EditorId; before: boolean }) {
+function Block({ block, root, roots, editor, before }: { block: CodeBlock; root: string; roots?: Record<string, string>; editor: EditorId; before: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   // Start with the first cited line in view.
   useEffect(() => {
@@ -57,7 +57,7 @@ function Block({ block, root, editor, before }: { block: CodeBlock; root: string
           {block.name && <strong className="code-name">{block.name}</strong>}
           <span className="code-file">{block.file}{!block.whole && `:${block.start}`}</span>
         </span>
-        {!before && <a className="code-open" href={editorUrl(editor, root, block.file, open)} title={`Open ${block.file} at line ${open} in ${editorName}`}>Open in {editorName}</a>}
+        {!before && <a className="code-open" href={editorUrl(editor, ...whereIs(root, roots, block.file), open)} title={`Open ${block.file} at line ${open} in ${editorName}`}>Open in {editorName}</a>}
       </figcaption>
       <div className="code-lines" ref={scroller} tabIndex={0} aria-label={`Code from ${block.file}`}>
         <div className="code-inner">
@@ -77,7 +77,7 @@ function Block({ block, root, editor, before }: { block: CodeBlock; root: string
   );
 }
 
-function Blocks({ view, jump, before = false, what }: { view: CodeView & { root: string }; jump?: { at: string; n: number } | null; before?: boolean; what: string }) {
+function Blocks({ view, jump, before = false, what }: { view: CodeView & { root: string; roots?: Record<string, string> }; jump?: { at: string; n: number } | null; before?: boolean; what: string }) {
   const [editor, setEditor] = useEditor();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -91,7 +91,7 @@ function Blocks({ view, jump, before = false, what }: { view: CodeView & { root:
   }, [jump?.at, jump?.n, view]);
   return (
     <div className="code-view" ref={box}>
-      {view.blocks.map((b) => <Block key={`${b.file}:${b.start}`} block={b} root={view.root} editor={editor} before={before} />)}
+      {view.blocks.map((b) => <Block key={`${b.file}:${b.start}`} block={b} root={view.root} roots={view.roots} editor={editor} before={before} />)}
       {view.missing > 0 && (
         <p className="warn small code-missing">
           {view.missing === 1 ? `1 ${what} isn’t` : `${view.missing} ${what}s aren’t`} in {before ? 'that version of the code' : 'the code any more'}, so {view.missing === 1 ? 'it isn’t' : 'they aren’t'} shown.

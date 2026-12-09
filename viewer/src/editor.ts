@@ -15,3 +15,11 @@ export function editorUrl(editor: EditorId, root: string, file: string, line: nu
   return `${editor}://file${abs.startsWith('/') ? '' : '/'}${abs.split('/').map(encodeURIComponent).join('/').replace(/%3A/g, ':')}:${line}`;
 }
 
+
+/** The folder and path of a file the code view shows: `api:src/x.ts` is in the root `api` (D20) when the page knows
+ *  where that root is, else the file is in `root`. */
+export function whereIs(root: string, roots: Record<string, string> | undefined, file: string): [string, string] {
+  const i = file.indexOf(':');
+  const dir = i > 0 ? roots?.[file.slice(0, i)] : undefined;
+  return dir ? [dir, file.slice(i + 1)] : [root, file];
+}
