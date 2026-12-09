@@ -8,7 +8,8 @@ Interactive maps of how code works, where every box and every arrow is checked a
 program before it is shown. Written in Rust.
 
 The `nonio` binary runs as an MCP server (`nonio mcp`) inside Cursor, Claude Code, Codex or GitHub Copilot, with the
-map viewer built in, and exports container maps as C4 models (`nonio export`).
+map viewer built in. It draws C4 context and container maps and exports them as Structurizr DSL or Mermaid C4
+(`nonio export`), and a map can read several repos at once (`.nonio/roots.json`, `nonio roots`).
 
 **Documentation:** [docs/](docs/README.md): [getting started](docs/getting-started.md), [hosts](docs/hosts.md),
 [maps](docs/maps.md), [the checker](docs/checker.md), [the scanner](docs/scanner.md), [MCP tools](docs/mcp-tools.md),
@@ -19,10 +20,10 @@ map viewer built in, and exports container maps as C4 models (`nonio export`).
 | Crate | What it holds |
 |---|---|
 | `nonio-facts` | The facts contract (`FileFacts`, `Extractor`), and the pure functions over facts the checker needs: settling calls, `fetch` sites, route matching, globs |
-| `nonio-core` | The map format (`parse_map`), the checker (`check`), map edits, the working-tree and git readers, screens and code views |
+| `nonio-core` | The map format (`parse_map`), the checker (`check`), map edits, the working-tree and git readers, screens and code views, the C4 export (`export`), and the other repos a map reads (`roots`) |
 | `nonio-scan` | The TS/JS extraction backend on oxc (`OxcExtractor`); see [its README](crates/nonio-scan/README.md) for its design choices |
 | `nonio-server` | Host profiles (D07), the bridge that hands work to the host's model in tool results (D06), the request text and its parts, the map store in `.nonio/maps`, the output schemas and prompts, the head start, the maker, the explainer (answers on a map), fixes (proposed, applied on approval, undone), the chat reply, and the page server on 127.0.0.1 (HTTP API and WebSocket, token, Host and Origin checks, stops itself when nobody is looking), and screens: what a repo can show, and captures from the installed Chrome over the DevTools protocol (`NONIO_CHROME` names one), and the MCP channel (rmcp) with the `nonio_*` tools, shaped per host: Claude Code listens on the map, Codex and Cursor ask from the chat |
-| `nonio-cli` | The `nonio` binary: `nonio mcp` runs the MCP channel over stdio, with `viewer/dist` built in (rust-embed); a build without the viewer still runs and its pages say how to build it |
+| `nonio-cli` | The `nonio` binary: `nonio mcp` runs the MCP channel over stdio, `nonio export` prints a checked C4 map, `nonio roots` lists and clones the other repos maps read, with `viewer/dist` built in (rust-embed); a build without the viewer still runs and its pages say how to build it |
 
 The checker knows facts only through the `Extractor` trait. `nonio-scan` implements it for TS/JS and Vue on oxc, and
 for Java, Kotlin and Python through the `code2graph` adapter and the field resolver (D14, D15).

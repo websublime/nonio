@@ -1,6 +1,6 @@
 //! The nonio command.
 //!   nonio mcp           run as an MCP server over stdio (the agent starts it; D29)
-//!   nonio export <map>  check a container map and print it as a C4 model (D36)
+//!   nonio export <map>  check a context or container map and print it as a C4 model (D36)
 //!   nonio roots [update [<id>]]  list the other repos declared in .nonio/roots.json, or clone and fetch them (D20)
 //! Options: --repo <dir> (default: the host's project folder, else the current one unless it is the plugin's own)
 //!          --port <n> (default 4317)
@@ -33,7 +33,7 @@ fn viewer() -> Viewer {
 const HELP: &str = "nonio: interactive maps of how your code works, checked against the code.
 
   nonio mcp           run as an MCP server over stdio (your agent starts it)
-  nonio export <map>  check a container map and print it as a C4 model: Structurizr DSL,
+  nonio export <map>  check a context or container map and print it as a C4 model: Structurizr DSL,
                       or Mermaid C4 with --format mermaid-c4. <map> is a map file, or the
                       id of a map in .nonio/maps
   nonio roots         list the other repos this one's maps can read (.nonio/roots.json)

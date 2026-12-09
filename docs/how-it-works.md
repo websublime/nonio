@@ -42,7 +42,7 @@ hands the model work in tool results, and the model hands results back with `non
 ## Making a map
 
 1. **The question.** The agent calls `nonio_map` with the person's words. nonio picks the prompt for it (the usual
-   map, or the rules for `inventory` or `level: "containers"`) and opens the page, which shows progress.
+   map, or the rules for `inventory` or `level: "containers"` and `level: "context"`) and opens the page, which shows progress.
 2. **The head start.** A quick deterministic scan says what the facts already know: ways in, routes, which requests
    hit which routes, which tables are written; for a change, which files and functions differ from the commit.
 3. **The draft.** The request reaches the agent in a tool result. Its model explores the repo with read-only tools
@@ -83,4 +83,4 @@ Claude Code can wake the session from the page, wait longer per call, and take r
 nonio is inspired by [`illuminate`](https://github.com/johnz4021/illuminate) (MIT, Copyright 2026 johnz4021). The map
 format, the prompts and some logic and tests were carried over and carry its notice in [`NOTICE`](../NOTICE); the
 rest is websublime's. nonio is a project of its own and diverges wherever there is a reason: a Rust binary, a facts
-contract, more languages and frameworks, host profiles, and the container view.
+contract, more languages and frameworks, host profiles, C4 context and container maps, and maps across several repos.

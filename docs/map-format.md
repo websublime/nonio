@@ -53,7 +53,7 @@ A map of one repo is the same JSON as the original `illuminate` map (D22), whose
 | `edges` | [Arrow] | Required |
 | `absences` | [Gap] | Required (may be empty) |
 | `tour` | [Stop] | Required |
-| `view` | `"journey"`, `"timeline"` or `"containers"` | How the map is drawn ([Maps](maps.md)); absent for the usual map |
+| `view` | `"journey"`, `"timeline"`, `"containers"` or `"context"` | How the map is drawn ([Maps](maps.md)); absent for the usual map |
 | `since` | string | A map of a change: the commit, branch or tag to compare with (`HEAD`, `HEAD~1`, …) |
 | `pages` | [Page] | Pages for wireframes |
 | `commit` | string or `null` | The commit the map was made at, when known |

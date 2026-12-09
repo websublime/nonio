@@ -60,6 +60,14 @@ the checker confirms from requests, routes, configuration and table access. Up t
 it with `level: "containers"` on `nonio_map`. A container map can be exported to Structurizr DSL or Mermaid C4. See
 [Containers and C4](containers-and-c4.md).
 
+## The system in its context
+
+"Who uses this system and which outside systems does it talk to?". `view: "context"` is a C4 system context
+diagram: the system as one box, the people who use it, and the outside systems it talks to (a payment provider, an
+email service), up to 12 boxes. An arrow to an outside system is a fact when the code calls its literal host or
+imports its SDK. The agent asks for it with `level: "context"` on `nonio_map`. On the page, the system box opens its
+container map, and a container opens a map of how it works inside. See [Containers and C4](containers-and-c4.md).
+
 ## Every one of something (inventory)
 
 "Show me all the tables", "every route". The agent passes `inventory: true` to `nonio_map`, and the map gives each
@@ -120,8 +128,16 @@ sentences beside the map, with the boxes it relies on lit up. The agent may add 
 offer a new map when the question is about another part of the app, or propose a fix for a gap, which nonio applies
 only after you approve it. See [The viewer](viewer.md).
 
+## Across several repos
+
+A map can read the other repos declared in `.nonio/roots.json` (D20), up to 8 with the repo nonio runs in: a
+frontend in one repo calling an API in another, or a container map of a system split across repos. The agent is
+told about every repo it can read and explores them like this one; code from another repo carries its id
+(`api:src/orders/OrderController.java`). A request from one repo to a route in another is checked like one inside a
+repo; calls and imports don't cross repos. Fixes change only the repo nonio runs in. See
+[The `.nonio/` folder](nonio-folder.md#other-repos) and [Several roots](checker.md#several-roots).
+
 ## Limits
 
 - A question is at most 300 characters.
-- A map reads one repo (`MAX_ROOTS` is 1). The format already has `roots`, for maps across several repos later (D19,
-  D20).
+- A map reads at most 8 repos: the one nonio runs in and 7 declared in `.nonio/roots.json`.

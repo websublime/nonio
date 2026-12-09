@@ -5,9 +5,10 @@ doesn't depend on a model (format, checker, scanner, routes, container arrows, e
 each host) runs in CI. This is the check a person runs by hand, in each host, before a release (phase 7 in the
 roadmap). The same steps, on the same repo, in every host, so a result can be compared with the last release.
 
-It covers every feature a person can reach: each MCP tool, both map levels (code and containers), the checker's rules
+It covers every feature a person can reach: each MCP tool, the map levels (code, C4 context and containers, and
+zooming between them), the checker's rules
 (phase 10 included), `nonio export`, and the viewer (walkthrough, asking on the map, fixes, versions, journeys,
-screens, the maps list, stopping). [Which steps cover which feature](#what-each-feature-is-checked-by) is at the end.
+screens, the maps list, stopping). Maps across several repos (D20) are the one feature not in it yet. [Which steps cover which feature](#what-each-feature-is-checked-by) is at the end.
 
 Hosts: Cursor, Claude Code, Codex, GitHub Copilot CLI, VS Code with Copilot. Systems: macOS, Linux, Windows (one per
 release is enough when nothing platform-specific changed). Copy
@@ -85,11 +86,14 @@ one marked unconfirmed here and shown confirmed is a wrong map, the number that 
 | 9 | Base in a variable, host, method (D37) | "Which backend handlers do the Remote and OrderSave components call?" | `Remote.vue` `invoices` → `InvoiceController.list` (`${API}/api/invoices`: only one route of the repo matches) | `Remote.vue` `order` (matches `OrderController.get` and the Nuxt `orders/[id].get.ts`); `OrderSave.vue` `save` → `OrderController.list` (method not literal, GET and POST have different handlers); `OrderSave.vue` request to `https://orders.example.com` (another host) |
 | 10 | Spring Data tables (D36) | "What reads and writes the orders table?" | `OrderRepository` (a `JpaRepository<OrderRow, …>`, `@Table(name = "orders")`) reads and writes `orders` | Nothing else in the backend touches `orders` |
 
-## D. The containers level and export
+## D. The C4 levels and export
 
 | # | Ask | What a good map has |
 | --- | --- | --- |
 | 11 | "How is the shop put together: which apps, services and databases are there, and how do they talk?" | `level: "containers"` in the `nonio_map` call; the page shows the containers view. Confirmed from facts: web → API, Next (stock) → API, API → Postgres (`SPRING_DATASOURCE_URL` names `db`, Spring Data writes `orders`), stock → Postgres (`DATABASE_URL`, `stock.ts` writes `stock`). Not confirmed if drawn: web → Postgres, anything → Redis (nothing names `cache`), web → Nuxt (`/api/orders/{id}` matches routes in two containers), Postgres → anything. Outside systems: API → Stripe (`PaymentClient` posts to `api.stripe.com`) and Next (stock) → Resend (`mail.ts` imports `resend`) are confirmed; web → Stripe (the call is in the backend), API → `stock` as an outside host (it is a compose service of the repo) and anything → disk through Node's `fs` are not. A connection a framework makes (not a request in the code) is drawn as `then`, not `request` |
+
+| 11d | "Who uses the shop and which outside systems does it talk to?" | `level: "context"` in the `nonio_map` call; the page shows the context view, with **C4 system context** in the key. One box for the shop, cited at `docker-compose.yml`'s `services:` line (or a manifest at the root); the shopper as a person. Confirmed from facts: shop → Stripe (`PaymentClient` posts to `api.stripe.com`) and shop → Resend (`mail.ts` imports `resend`). The shop's own apps and databases are not boxes. Arrows with the shopper are `then` |
+| 11e | On map 11d, select the shop and press **Open its containers**; on that map, select the API and press **Open its components** | Each opens a new map one level down, started from the one above (its breadcrumb leads back). The container map is like 11; the API's map stays inside `backend/`. Pressing the same button again opens the map already made instead of making another. People, Stripe and the database offer no button |
 
 Then, in a terminal in `~/nonio-shop` (or in the repo folder that the host's maps went to, see "Where the map was
 saved"), export that map with the id `nonio_open` lists or the one in the page's link:
@@ -109,6 +113,8 @@ Then the same from the page and from the agent:
   `.mmd`) with exactly what `nonio export` printed.
 - Ask the agent "Export that map as Mermaid C4": it calls `nonio_export` with the map's id and `format:
   "mermaid-c4"`, and gives back the same text.
+- Map 11d exports too: **Export C4** and `nonio export <id>` give a Structurizr `systemContext` view and a Mermaid
+  `C4Context` diagram with the shop as `System`, the shopper as `Person`, Stripe and Resend as `System_Ext`.
 - The page draws the map in C4 notation: each box says what it is under its name (`[Container: Spring Boot]`,
   `[Database: Postgres]`, `[Person]`), the database is a cylinder, each area is a dashed boundary, and an arrow
   proven only by its lines is dotted. The key in the corner explains it.
@@ -177,7 +183,7 @@ rest is what CI simulates or what the host's docs say.
 | Feature | Steps | Also in CI |
 | --- | --- | --- |
 | Host profile, client name, repo and folder | A | `nonio-server/tests/channel.rs`, `host.rs`; `nonio-cli/tests/mcp.rs` |
-| `nonio_map`, `nonio_next`, `nonio_submit` | 1 to 11 | `channel.rs` |
+| `nonio_map`, `nonio_next`, `nonio_submit` | 1 to 11e | `channel.rs` |
 | `nonio_fail` | When the agent gives up; the page shows why | `channel.rs` |
 | `nonio_more` (parts) | Any map that came in parts, chat hosts | `request.rs` |
 | `nonio_ask` | 14, chat hosts | `channel.rs` (Codex) |
@@ -190,6 +196,10 @@ rest is what CI simulates or what the host's docs say.
 | Gateway, Java HTTP clients, base in a variable, host, method (D37) | 7 to 9 | `routes.rs` |
 | Spring Data tables (D36) | 10, 11 | unit tests in `nonio-scan/src/spring_data.rs`, `containers.rs` |
 | Containers level and view (D36) | 11 | `containers.rs`, `channel.rs` |
+| Arrows to outside systems (D36) | 11, 11d | `containers.rs` |
+| Context level and view (D36) | 11d | `nonio-core/tests/export.rs`, `channel.rs`, `prompts.rs` |
+| Zoom between C4 levels | 11e | `nonio-server/tests/server.rs`, `viewer/test/export.test.ts` |
 | `nonio export` | D | `nonio-cli/tests/export.rs`, `hosts_test.rs` |
 | Export C4 button, `nonio_export`, C4 notation | D | `nonio-server/tests/export.rs`, `channel.rs`; `viewer/test/export.test.ts`; `nonio-core/tests/export.rs` |
 | Viewer | 12 to 25 | `viewer` tests (`npm test`), `nonio-server/tests/server.rs`, `fixes.rs`, `explainer.rs` |
+| Maps across several repos (D20): `roots.json`, `nonio roots`, arrows between repos | Not in this check yet (it needs a second repo) | `nonio-core/tests/roots.rs`, `check.rs`, `containers.rs`; `nonio-server/tests/maker.rs`; `nonio-cli/tests/roots.rs` |

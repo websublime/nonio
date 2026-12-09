@@ -25,7 +25,8 @@ Every host starts the same launcher, `plugin/bin/nonio-mcp.mjs`, with Node (D34)
 1. runs `NONIO_BIN` if set, else the first `nonio` on the `PATH` (or next to `node`) whose `--version` is the
    plugin's version;
 2. falls back to `npx -y @websublime/nonio@<version> mcp` only when there is none;
-3. sets `NONIO_PLUGIN_ROOT` to the plugin's folder, so nonio never takes the plugin for your project.
+3. sets `NONIO_PLUGIN_ROOT` to the plugin's folder, so nonio never takes the plugin for your project;
+4. passes SIGINT, SIGTERM and SIGHUP on to nonio, so stopping the server in the host stops nonio too.
 
 npm decides where the package comes from: public npm, or an internal registry when the `@websublime` scope points
 there. Installing nonio once (`npm i -g @websublime/nonio@<version>`) avoids `npx` altogether.

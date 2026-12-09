@@ -40,11 +40,13 @@ A key explains whatever the map uses. On a map with a proposal, it switches betw
 change (or with each option), and both at once; on a map of a change, between versions.
 
 **Journeys** are drawn left to right with the main path on one line and branches off it, and each screen box can
-carry a small wireframe of its page. **Timelines** have one lane per party, time running left to right. **Container maps** are drawn in C4 notation:
-each box says what it is under its name (`[Container: Spring Boot]`, `[Database: Postgres]`, `[Person]`), a database
-is a cylinder, each area is a dashed boundary, and an arrow proven only by its lines is dotted; a key in the corner
-explains it. Their **Export C4** button downloads the checked model as Structurizr DSL (`.dsl`) or Mermaid C4
-(`.mmd`) ([Containers and C4](containers-and-c4.md)). Labels slide
+carry a small wireframe of its page. **Timelines** have one lane per party, time running left to right. **Context
+and container maps** are drawn in C4 notation: each box says what it is under its name (`[Container: Spring Boot]`,
+`[Database: Postgres]`, `[Person]`, `[Software System]`); on a container map a database is a cylinder and each area
+is a dashed boundary; an arrow proven only by its lines is dotted; a key in the corner explains it. Their **Export
+C4** button downloads the checked model as Structurizr DSL (`.dsl`) or Mermaid C4 (`.mmd`), and a confirmed box
+offers the level below it: **Open its containers** on a context map, **Open its components** on a container map
+([Containers and C4](containers-and-c4.md#zooming-between-levels)). Labels slide
 along their arrows to stay clear of boxes; one that can't fit becomes a small `⋯` pill that shows its words when
 pointed at.
 
@@ -59,7 +61,8 @@ Click a box or an arrow to select it (Shift-click adds). A bubble beside it says
 
 - what the check found, and why when it didn't confirm it;
 - the code behind it: the cited lines in context, syntax-coloured, each block with a link that opens the file at that
-  line in your editor (VS Code, Cursor, Windsurf or Zed; the choice is remembered);
+  line in your editor (VS Code, Cursor, Windsurf or Zed; the choice is remembered). Code from another repo of a
+  multi-repo map shows that repo's id (`api: OrderController.java`) and opens in that repo's folder;
 - its screen, if it has one: a screenshot nonio took, an image from the repo, a wireframe of its page with its part
   marked, or a sketch of a component. Only confirmed screens are shown.
 
