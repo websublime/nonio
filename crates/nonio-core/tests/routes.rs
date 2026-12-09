@@ -202,3 +202,54 @@ fn a_java_client_reaches_the_application_its_host_names() {
     // The host is in a field a setter can change, so the URL isn't literal text.
     assert_eq!(r.edges["wc-settable"].status, Status::Unconfirmed);
 }
+
+// Several roots (D20): the shop's backend in a repo of its own, the gateway and its clients in this one.
+
+#[test]
+fn a_gateway_or_a_host_reaches_the_application_it_names_in_another_repo() {
+    let shop = shop();
+    let (web, api) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    for f in files(&shop) {
+        let (dir, rel) = match f.strip_prefix("backend/") {
+            Some(rest) => (api.path(), rest.to_string()),
+            None => (web.path(), f.clone()),
+        };
+        std::fs::create_dir_all(dir.join(&rel).parent().unwrap()).unwrap();
+        std::fs::copy(shop.join(&f), dir.join(&rel)).unwrap();
+    }
+    let mut m = json("shop.map.json");
+    m["roots"] = serde_json::json!([{ "id": "web" }, { "id": "api" }]);
+    let edges = ["gw-list", "gw-pay", "gw-wrong-handler", "gw-no-app", "wc-list", "wc-pay"];
+    m["edges"].as_array_mut().unwrap().retain(|e| edges.contains(&e["id"].as_str().unwrap()));
+    let keep = ["ipay", "ilist", "gw-inv", "gw-pay", "gw-ghost", "wc-inv", "wc-pay"];
+    m["nodes"].as_array_mut().unwrap().retain(|n| keep.contains(&n["id"].as_str().unwrap()));
+    m["tour"] = serde_json::json!([]);
+    m["absences"] = serde_json::json!([]);
+    for n in m["nodes"].as_array_mut().unwrap() {
+        if let Some(s) = n["symbol"].as_str().and_then(|s| s.strip_prefix("backend/")) {
+            n["symbol"] = serde_json::json!(format!("api:{s}"));
+        }
+        if let Some(f) = n["evidence"][0]["file"].as_str().and_then(|s| s.strip_prefix("backend/")) {
+            n["evidence"][0]["file"] = serde_json::json!(format!("api:{f}"));
+        }
+    }
+    let map = load(&m);
+    let (ws, xs) = (
+        nonio_scan::Scanner::new(web.path(), files(web.path())),
+        nonio_scan::Scanner::new(api.path(), files(api.path())),
+    );
+    let others = [nonio_core::check::OtherRoot { id: "api", dir: api.path(), extractor: &xs }];
+    let r =
+        nonio_core::check::check_roots(&map, web.path(), &ws, &others, &nonio_core::CheckOptions::default()).unwrap();
+    // lb://billing names the backend's application, now in "api".
+    for id in ["gw-list", "gw-pay", "wc-list", "wc-pay"] {
+        assert_eq!(
+            (r.edges[id].status, r.edges[id].proof),
+            (Status::Confirmed, Some(Proof::Fact)),
+            "{id}: {:?}",
+            r.edges[id].reasons
+        );
+    }
+    assert_eq!(r.edges["gw-wrong-handler"].status, Status::Unconfirmed);
+    assert_eq!(r.edges["gw-no-app"].status, Status::Unconfirmed);
+}

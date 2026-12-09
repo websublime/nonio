@@ -623,12 +623,56 @@ fn edge_place(roots: Option<&[Root]>, nodes: &HashMap<String, Place>, e: &MapEdg
     at.unwrap_or(Place::One(None))
 }
 
-fn node_files(n: &MapNode) -> impl Iterator<Item = &str> {
-    n.symbol.iter().map(|s| file_of(s)).chain(n.evidence.iter().map(|e| e.file.as_str()))
+/// The root a box is checked in: the root of its symbol, else of its first cited line. A box may cite lines in other
+/// roots too (a container's manifest here, its compose service there); those are read in their own roots. Only a
+/// symbol in one root and a first line in another can't be placed.
+fn node_place(roots: Option<&[Root]>, n: &MapNode) -> Place {
+    let sym = n.symbol.as_deref().map(|s| split_root(roots, file_of(s)).0);
+    let first = n.evidence.first().map(|e| split_root(roots, &e.file).0);
+    match (sym, first) {
+        (Some(s), Some(f)) if s != f => Place::Several,
+        (s, f) => Place::One(s.or(f).flatten().map(str::to_string)),
+    }
 }
 
 fn strip<'p>(roots: Option<&[Root]>, path: &'p str) -> &'p str {
     split_root(roots, path).1
+}
+
+/// `c` with the lines a box cites outside its own root read in theirs (D20).
+fn with_lines_elsewhere(
+    mut c: ClaimCheck,
+    lines: &[&Evidence],
+    declared: Option<&[Root]>,
+    root: &Path,
+    roots: &[OtherRoot<'_>],
+    window: usize,
+) -> ClaimCheck {
+    for e in lines {
+        let (id, rel) = split_root(declared, &e.file);
+        let dir = match id {
+            None => Some(root),
+            Some(id) => roots.iter().find(|r| r.id == id).map(|r| r.dir),
+        };
+        let local = Evidence { file: rel.to_string(), ..(*e).clone() };
+        let mut x = match dir.map(RepoReader::new) {
+            Some(Ok(reader)) => check_evidence(&reader, &local, window),
+            _ => EvidenceCheck {
+                file: rel.to_string(),
+                line: e.line,
+                ok: false,
+                found_at: None,
+                reason: Some("that root isn't here to read".into()),
+            },
+        };
+        x.file = e.file.clone();
+        if !x.ok {
+            c.reasons.extend(evidence_reasons(std::slice::from_ref(&x)));
+            c.status = Status::Unconfirmed;
+        }
+        c.evidence.push(x);
+    }
+    c
 }
 
 /// Check every claim of a map that may read several roots (D20). Each box and arrow is checked in the root its code
@@ -646,13 +690,19 @@ pub fn check_roots(
         return check_one(map, root, extractor, options);
     };
     let node_place: HashMap<String, Place> =
-        map.nodes.iter().map(|n| (n.id.clone(), place_of(declared, node_files(n)))).collect();
+        map.nodes.iter().map(|n| (n.id.clone(), node_place(declared, n))).collect();
+    let root_of = |p: &str| split_root(declared, p).0.map(str::to_string);
+    let in_place = |e: &Evidence, n: &MapNode| Place::One(root_of(&e.file)) == node_place[&n.id];
     let edge_place = |e: &MapEdge| edge_place(declared, &node_place, e);
     let home_place = Place::One(None);
 
     // The first root: everything but the boxes and arrows of other roots.
     let mut home = map.clone();
     home.nodes.retain(|n| node_place[&n.id] == home_place);
+    for n in &mut home.nodes {
+        let keep: Vec<Evidence> = n.evidence.iter().filter(|e| in_place(e, n)).cloned().collect();
+        n.evidence = keep;
+    }
     home.edges.retain(|e| edge_place(e) == home_place);
     let mut report = check_one(&home, root, extractor, options)?;
 
@@ -681,6 +731,8 @@ pub fn check_roots(
         };
         for n in &mut sub.nodes {
             n.symbol = n.symbol.as_deref().map(|s| strip(declared, s).to_string());
+            let keep: Vec<Evidence> = n.evidence.iter().filter(|e| in_place(e, n)).cloned().collect();
+            n.evidence = keep;
             for e in &mut n.evidence {
                 e.file = strip(declared, &e.file).to_string();
             }
@@ -712,9 +764,19 @@ pub fn check_roots(
     let mut nodes = IndexMap::new();
     for n in &map.nodes {
         let c = match &node_place[&n.id] {
-            Place::Several => fail(Vec::new(), vec!["a box cites code in more than one root".into()]),
+            Place::Several => {
+                fail(Vec::new(), vec!["a box's symbol and its first cited line are in different roots".into()])
+            }
             Place::One(None) => report.nodes.shift_remove(&n.id).expect("checked in the first root"),
             Place::One(Some(_)) => checked.remove(&n.id).expect("checked in its root"),
+        };
+        // Lines the box cites in other roots, each read in its own.
+        let c = match &node_place[&n.id] {
+            Place::One(_) => {
+                let away: Vec<&Evidence> = n.evidence.iter().filter(|e| !in_place(e, n)).collect();
+                with_lines_elsewhere(c, &away, declared, root, roots, options.line_window)
+            }
+            Place::Several => c,
         };
         nodes.insert(n.id.clone(), c);
     }
@@ -756,6 +818,8 @@ pub fn check_roots(
                     .filter(|n| node_place[&n.id] == Place::One(id.clone()))
                     .map(|n| {
                         let mut n = n.clone();
+                        let place = node_place[&n.id].clone();
+                        n.evidence.retain(|e| Place::One(root_of(&e.file)) == place);
                         n.symbol = n.symbol.as_deref().map(|s| strip(declared, s).to_string());
                         for e in &mut n.evidence {
                             e.file = strip(declared, &e.file).to_string();
@@ -884,7 +948,7 @@ fn cross_request(
             let (Some(fa), Some(fb)) = (ca.folder.as_deref(), cb.folder.as_deref()) else {
                 return Err((
                     false,
-                    "an arrow between repos needs both containers to be code, not a service that only runs an image"
+                    "this version of nonio doesn't prove an arrow between repos to or from a service that only runs an image"
                         .into(),
                 ));
             };
@@ -926,8 +990,13 @@ fn cross_request(
     };
     let mut ambiguous = false;
     for site in &sites {
-        // A request the `from` root's own gateway takes stays in that root.
-        if through_gateway(&a.side, site).is_some() {
+        // A request the `from` root's gateway takes goes where the gateway sends it, in whichever root that is.
+        if let Some(via) = gateway_across(a, site, sides) {
+            if let Some((i, route)) = via {
+                if std::ptr::eq(&sides[i], b) && theirs.contains(&route) {
+                    return Ok(());
+                }
+            }
             continue;
         }
         if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
@@ -981,6 +1050,44 @@ fn cross_request(
     } else {
         (false, format!("no request from {} matches a route of {}", name(a, from), name(b, to)))
     })
+}
+
+/// [`through_gateway`] over every root (D20): the gateway is the `from` root's, and `lb://<name>` names exactly one
+/// application of all the roots. `Some((root, route))` for the route it reaches, `Some(None)` when the gateway takes
+/// the request but it can't be followed, `None` when no gateway route takes it.
+fn gateway_across(a: &RootSide<'_>, site: &FetchSite, sides: &[RootSide<'_>]) -> Option<Option<(usize, RouteFact)>> {
+    if site.host.as_deref().is_some_and(|h| !is_loopback(h)) {
+        return None;
+    }
+    let apps = a.side.facts.apps();
+    let gw = apps
+        .iter()
+        .filter(|x| !x.config.gateway.is_empty() && in_folder(&site.file, &x.folder))
+        .max_by_key(|x| x.folder.len())?;
+    let (route, down) = gateway_target(&gw.config.gateway, &site.method, &site.url)?;
+    let own: Vec<RouteFact> =
+        a.side.facts.all_routes().iter().filter(|r| in_folder(&r.file, &gw.folder)).cloned().collect();
+    if site_route(site, &own).is_some() {
+        return Some(None);
+    }
+    let named: Vec<(usize, App)> = sides
+        .iter()
+        .enumerate()
+        .flat_map(|(i, r)| {
+            r.side
+                .facts
+                .apps()
+                .iter()
+                .filter(|x| x.config.name.as_deref() == Some(route.service.as_str()))
+                .map(|x| (i, x.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let [(i, target)] = named.as_slice() else { return Some(None) };
+    let down = format!("{}{down}", target.config.base_path.as_deref().unwrap_or("").trim_end_matches('/'));
+    let theirs: Vec<RouteFact> =
+        sides[*i].side.facts.all_routes().iter().filter(|r| in_folder(&r.file, &target.folder)).cloned().collect();
+    Some(match_route(&site.method, &down, false, &theirs).map(|(r, _)| (*i, r.clone())))
 }
 
 /// Whether a request fits a route by its path, whatever the request's base (D37 loose sites included).

@@ -299,12 +299,32 @@ fn a_root_that_is_not_here_fails_its_claims_and_says_how_to_get_it() {
 }
 
 #[test]
-fn a_box_citing_two_roots_is_not_confirmed() {
+fn a_box_whose_symbol_and_first_line_are_in_two_roots_is_not_confirmed() {
     let api = copy_app();
     let map = two_roots(|m| item(m, "nodes", "u3")["symbol"] = json!("src/email/send.ts#sendEmail"));
     assert_eq!(
         run_with_api(&map, Some(api.path())).nodes["u3"].reasons,
-        vec!["a box cites code in more than one root"]
+        vec!["a box's symbol and its first cited line are in different roots"]
+    );
+}
+
+#[test]
+fn a_box_s_lines_in_another_root_are_read_there() {
+    let api = copy_app();
+    // The email sender lives in "api"; the line that queues it is cited from the first root.
+    let queued = json!({ "file": "src/jobs/queue.ts", "line": 4, "text": "await sendEmail(patientId, template)" });
+    let map = two_roots(|m| item(m, "nodes", "u3")["evidence"].as_array_mut().unwrap().push(queued));
+    let c = &run_with_api(&map, Some(api.path())).nodes["u3"];
+    assert_eq!(c.status, Status::Confirmed, "{:?}", c.reasons);
+    assert_eq!(
+        c.evidence.iter().map(|e| (e.file.as_str(), e.ok)).collect::<Vec<_>>(),
+        vec![("api:src/email/send.ts", true), ("src/jobs/queue.ts", true)]
+    );
+    let wrong = json!({ "file": "src/jobs/queue.ts", "line": 4, "text": "await sendSms(" });
+    let map = two_roots(|m| item(m, "nodes", "u3")["evidence"].as_array_mut().unwrap().push(wrong));
+    assert_eq!(
+        run_with_api(&map, Some(api.path())).nodes["u3"].reasons,
+        vec!["src/jobs/queue.ts:4: \"await sendSms(\" isn't on line 4 or near it"]
     );
 }
 
