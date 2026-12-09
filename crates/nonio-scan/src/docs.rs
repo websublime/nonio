@@ -3,7 +3,8 @@
 //! A heading is a [`SymbolKind::Section`] named by its anchor as GitHub writes it (`## Facts contract` in
 //! `docs/arch.md` is `docs/arch.md#facts-contract`); its span is the section, up to the next heading of the same
 //! level or above, so a change to the text under it shows as a change to the section. A link or image whose
-//! target is a file this version of the repo has is an [`ImportFact`] to that file. Everything else gives nothing:
+//! target is a file this version of the repo has is an [`ImportFact`] to that file; so is a relative link to a page
+//! written without its extension, when only one page can be meant. Everything else gives nothing:
 //! a link to a site, to a folder, to a file that isn't there, a path or a name written in code, raw HTML.
 
 use indexmap::IndexSet;
@@ -51,7 +52,7 @@ pub fn doc_facts(repo: &dyn RepoView, path: &str, source: &str) -> FileFacts {
                 }
             }
             Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
-                if let Some(to) = link_target(path, &dest_url).filter(|to| to != path && repo.exists(to)) {
+                if let Some(to) = linked_file(repo, path, &dest_url).filter(|to| to != path) {
                     imports.insert(to);
                 }
             }
@@ -125,6 +126,29 @@ fn anchor(text: &str, taken: &mut IndexSet<String>) -> Option<String> {
         name = format!("{base}-{n}");
     }
     Some(name)
+}
+
+/// The file of the repo a link leads to: the path it names when that is a file, else the page a relative link names
+/// without its extension, as doc sites write them (`./server-options` for `server-options.md` next to the file).
+/// That reading is taken only when it can mean one page: no file has the name as written, exactly one of
+/// `<path>.md` and `<path>.markdown` exists, and no `<path>/index.md` or `<path>/README.md` could be meant instead.
+/// A link from the site's root (`/guide/x`) is never read this way: where the site's root is isn't known.
+fn linked_file(repo: &dyn RepoView, from: &str, dest: &str) -> Option<String> {
+    let to = link_target(from, dest)?;
+    if repo.exists(&to) {
+        return Some(to);
+    }
+    let path = dest.split(['#', '?']).next().unwrap_or("").trim();
+    if path.starts_with('/') || path.ends_with('/') || path.ends_with('.') {
+        return None;
+    }
+    let pages: Vec<String> = DOC_EXTENSIONS.iter().map(|e| format!("{to}{e}")).filter(|p| repo.exists(p)).collect();
+    let folder =
+        ["index.md", "README.md", "index.markdown", "index.mdx"].iter().any(|i| repo.exists(&format!("{to}/{i}")));
+    match (pages.as_slice(), folder) {
+        ([page], false) => Some(page.clone()),
+        _ => None,
+    }
 }
 
 /// The repo path a link destination names, when it is written as a path: relative to the file's folder, or from the
