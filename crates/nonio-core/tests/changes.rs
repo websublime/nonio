@@ -356,7 +356,8 @@ fn a_root_after_the_first_is_compared_with_its_own_since() {
             e["evidence"][0]["file"] = json!(format!("api:{}", e["evidence"][0]["file"].as_str().unwrap()));
         }
     });
-    let (home, facts, api_facts) = (app(), extractor(&app()), extractor(api.path()));
+    let (home, facts, api_facts) =
+        (app(), nonio_scan::OxcExtractor::new(app()), nonio_scan::OxcExtractor::new(api.path()));
     let others = [nonio_core::check::OtherRoot { id: "api", dir: api.path(), extractor: &api_facts }];
     let r = nonio_core::check::check_roots(&map, &home, &facts, &others, &nonio_core::CheckOptions::default()).unwrap();
     let kind = |id: &str| r.nodes[id].change.as_ref().map(|c| c.kind);
