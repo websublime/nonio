@@ -157,6 +157,43 @@ fn a_link_to_a_file_of_the_repo_is_an_import() {
 }
 
 #[test]
+fn a_relative_link_without_its_extension_is_the_page_next_to_it_when_only_one_can_be_meant() {
+    let repo = Files(
+        [
+            "docs/config/index.md",
+            "docs/config/server-options.md",
+            "docs/config/preview-options.md",
+            "docs/guide.md",
+            // Two pages with one name, a page and a folder with one name, and a file named as written.
+            "docs/both.md",
+            "docs/both.markdown",
+            "docs/api.md",
+            "docs/api/index.md",
+            "docs/cli.md",
+            "docs/cli/README.md",
+            "docs/LICENSE",
+            "docs/LICENSE.md",
+            "team.md",
+        ]
+        .into(),
+    );
+    let imports = |path: &str, src: &str| -> Vec<String> {
+        doc_facts(&repo, path, src).imports.into_iter().map(|i| i.to).collect()
+    };
+    let src = "[a](./server-options#server-host) [b](server-options) [c](../guide?x=1) [d](../LICENSE) [e]: ./x\n";
+    assert_eq!(
+        imports("docs/config/preview-options.md", src),
+        ["docs/config/server-options.md", "docs/guide.md", "docs/LICENSE"]
+    );
+    // More than one page could be meant, or the site's root isn't known, or it is a folder: nothing.
+    let none =
+        "[a](both) [b](api) [c](cli) [d](/team) [e](/docs/guide) [f](config/) [g](./config) [h](missing) [i](guide.)";
+    assert_eq!(imports("docs/index.md", none), Vec::<String>::new());
+    // A page never imports itself this way either.
+    assert_eq!(imports("docs/guide.md", "[me](./guide#top) [me](guide)"), Vec::<String>::new());
+}
+
+#[test]
 fn each_file_is_imported_once_and_a_file_never_imports_itself() {
     let src = "[a](guide.md) [b](./guide.md#x) [self](arch.md#top) [anchor](#top) [again](../docs/guide.md)";
     assert_eq!(imports("docs/arch.md", src), ["docs/guide.md"]);

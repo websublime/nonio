@@ -112,6 +112,11 @@ proves:
   or to code: `[scanner](../src/scan.ts)`, `[guide](guide.md#install)`, `![flow](img/flow.png)`, reference links.
   The path is read from the file's folder, or from the repo root when it starts with `/`; the `#anchor` is not
   checked.
+- **Links without the extension.** Doc sites (VitePress, Docusaurus) write a relative link to a page without its
+  extension: `[options](./server-options#host)` for `server-options.md` next to the file. It is an import of that
+  page when nothing else can be meant: no file has the name as written, exactly one of `<path>.md` and
+  `<path>.markdown` exists, and there is no `<path>/index.md` or `<path>/README.md`. A link from the site's root
+  (`/guide/api`) is not read this way, since where the site's root is isn't known.
 
 Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
 text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a
