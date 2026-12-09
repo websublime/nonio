@@ -116,22 +116,26 @@ result says how many files were searched and where the matches are.
 
 ## Several roots
 
-On a map that reads more than one repo (D20), each box is checked in the root its code is in, with that root's facts,
-as if the map were of that root alone, and so is each arrow whose evidence and both ends are in one root. A reason
-from another root starts with its id (`api: src/email/send.ts:1: …`), and so do its evidence files. A root after the
-first is compared with its own `since`. Gaps, screens and pages are read in the home root.
+On a map that reads more than one repo (D20), each box is checked in the root of its symbol (or, with none, of its
+first cited line), with that root's facts, as if the map were of that root alone, and so is each arrow whose evidence
+and both ends are in one root. Lines a box cites in other roots (a container's manifest in its repo, its service in
+another repo's compose file) are read in their own roots. A reason from another root starts with its id
+(`api: src/email/send.ts:1: …`), and so do its evidence files. A root after the first is compared with its own
+`since`. Gaps, screens and pages are read in the home root.
 
 An arrow between roots (Q12) is proven the way it would be inside one repo, with every root's code read at once:
 - `then`: its cited lines, each read in its own root.
 - `request`, between containers or from a function to a route handler: a request the `from` box makes reaches a route
   of the `to` box in the other root, by a literal host that names exactly one application of all the roots, or by its
-  path when that path fits no route of any other box or root. A request the `from` repo's own gateway takes stays in
-  that repo.
+  path when that path fits no route of any other box or root. A request the `from` repo's gateway takes goes where
+  the gateway's `lb://<name>` sends it: the one application of all the roots with that name.
+- An arrow between repos to or from a compose service that only runs an image (a database in another repo's compose
+  file) isn't proven yet: a compose file can't say which other repo it builds.
 - `calls` and `imports` don't cross repos: code in two repos talks through requests.
 
 A `request` arrow proven inside one root is also read against every other root: a path another repo also routes is
-ambiguous and proves nothing. What no root can prove is unconfirmed, with a reason: a box citing code in two roots, an
-arrow to or from one, and any claim in a root that isn't declared in `.nonio/roots.json` or can't be read (not cloned
+ambiguous and proves nothing. What no root can prove is unconfirmed, with a reason: a box whose symbol and first cited line
+are in two roots, an arrow to or from one, and any claim in a root that isn't declared in `.nonio/roots.json` or can't be read (not cloned
 yet, or no folder at its `path`).
 
 ## What the agent sees
