@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use nonio_core::edit::{fresh_id, remove_absences};
-use nonio_core::format::is_safe_relative_path;
+use nonio_core::format::{is_safe_relative_path, split_root};
 use nonio_core::repo::{is_secret_path, Reader, RepoReader, STATE_DIR};
 use nonio_core::{parse_map, CodeMap};
 use serde::{Deserialize, Serialize};
@@ -142,12 +142,18 @@ pub fn propose_fix(root: &Path, map: &CodeMap, raw: &RawFix) -> Result<FixPropos
     let mut before: Vec<(String, String)> = Vec::new();
     let mut diff: Vec<String> = Vec::new();
     let get = |list: &Vec<(String, String)>, f: &str| list.iter().position(|(k, _)| k == f);
+    // Fixes change only this repo (D20): another root is someone else's clone, or one nonio keeps to read.
+    let elsewhere = |file: &str| {
+        split_root(map.roots.as_deref(), file)
+            .0
+            .map(|id| format!("{file}: is in the repo \"{id}\"; a fix changes only this repo"))
+    };
 
     if raw.edits.is_empty() && raw.creates.is_empty() {
         problems.push("the fix changes nothing".into());
     }
     for e in &raw.edits {
-        if let Some(bad) = allowed(&e.file) {
+        if let Some(bad) = elsewhere(&e.file).or_else(|| allowed(&e.file)) {
             problems.push(bad);
             continue;
         }
@@ -179,7 +185,7 @@ pub fn propose_fix(root: &Path, map: &CodeMap, raw: &RawFix) -> Result<FixPropos
         after[i].1 = next;
     }
     for c in &raw.creates {
-        if let Some(bad) = allowed(&c.file) {
+        if let Some(bad) = elsewhere(&c.file).or_else(|| allowed(&c.file)) {
             problems.push(bad);
             continue;
         }

@@ -298,3 +298,68 @@ fn a_map_reads_the_roots_declared_in_roots_json() {
     assert_eq!(r.nodes["u3"].status, Status::Confirmed, "{:?}", r.nodes["u3"].reasons);
     assert_eq!(r.nodes["u3"].evidence[0].file, "api:src/email/send.ts");
 }
+
+#[tokio::test]
+async fn shows_the_model_the_other_repos_and_gives_the_map_the_roots_it_cites() {
+    let (home, api) = (copy_care_app(), copy_care_app());
+    std::fs::create_dir_all(home.path().join(".nonio")).unwrap();
+    let roots = json!({ "roots": [{ "id": "api", "path": api.path() }] });
+    std::fs::write(home.path().join(".nonio/roots.json"), roots.to_string()).unwrap();
+    let mut m = care_map_json();
+    node(&mut m, "u3")["symbol"] = json!("api:src/email/send.ts#sendEmail");
+    node(&mut m, "u3")["evidence"][0]["file"] = json!("api:src/email/send.ts");
+    let agent = ScriptedAgent::new(vec![reply(m)]);
+    let mut o = opts(home.path(), "q", agent.clone());
+    o.repairs = 0;
+    let r = make_map(o).await.unwrap();
+
+    let prompt = agent.call(0).prompt;
+    for want in [
+        "## Other repos".to_string(),
+        format!("- `api`: {}", api.path().display()),
+        "## Head start for the repo `api`".to_string(),
+        "never `calls` or `imports`".to_string(),
+    ] {
+        assert!(prompt.contains(&want), "{want}");
+    }
+    let ids: Vec<&str> = r.map.roots.as_deref().unwrap().iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids[1], "api");
+    assert_eq!(r.report.nodes["u3"].status, Status::Confirmed, "{:?}", r.report.nodes["u3"].reasons);
+
+    // The code behind it is read in that repo, and keeps the prefix.
+    let view =
+        nonio_server::maker::code_of_item(&r.map, home.path(), "u3", nonio_core::code::When::Now).unwrap().unwrap();
+    assert_eq!(view.blocks[0].file, "api:src/email/send.ts");
+
+    // A fix never changes another repo.
+    let raw: nonio_server::fixes::RawFix = serde_json::from_value(json!({
+        "summary": "s",
+        "edits": [{ "file": "api:src/email/send.ts", "find": "export", "replace": "export" }]
+    }))
+    .unwrap();
+    let problems = nonio_server::fixes::propose_fix(home.path(), &r.map, &raw).unwrap_err();
+    assert_eq!(problems, vec!["api:src/email/send.ts: is in the repo \"api\"; a fix changes only this repo"]);
+}
+
+#[test]
+fn this_repo_s_root_id_is_its_folder_name() {
+    let api = nonio_server::maker::HereRoot { id: "my-shop".into(), dir: "/x/api".into(), commit: None };
+    assert_eq!(nonio_server::maker::home_id(std::path::Path::new("/x/My Shop"), &[]), "my-shop");
+    assert_eq!(nonio_server::maker::home_id(std::path::Path::new("/x/My Shop"), &[api]), "my-shop-home");
+    assert_eq!(nonio_server::maker::home_id(std::path::Path::new("/x/_"), &[]), "home");
+}
+
+#[tokio::test]
+async fn a_map_that_cites_no_other_repo_has_no_roots() {
+    let home = copy_care_app();
+    std::fs::create_dir_all(home.path().join(".nonio")).unwrap();
+    std::fs::write(
+        home.path().join(".nonio/roots.json"),
+        json!({ "roots": [{ "id": "api", "path": "." }] }).to_string(),
+    )
+    .unwrap();
+    let agent = ScriptedAgent::new(vec![reply(care_map_json())]);
+    let r = make_map(opts(home.path(), "q", agent)).await.unwrap();
+    assert_eq!(r.map.roots, None);
+}

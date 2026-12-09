@@ -10,17 +10,21 @@ use std::sync::Arc;
 
 use nonio_core::base::resolve_commit;
 use nonio_core::check::{check_roots, OtherRoot};
+use nonio_core::code::{code_of, CodeView, When};
 use nonio_core::edit::{patch_map, MapPatch};
+use nonio_core::format::split_root;
 use nonio_core::repo::{list_repo_files, DEFAULT_IGNORE};
 use nonio_core::roots::{load_roots, root_states};
 use nonio_core::{parse_map, settled_proposals, CheckOptions, CheckReport, CodeMap, ParseResult};
 use nonio_scan::Scanner;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::bridge::{Agent, AgentError, AgentRequest, Progress, ProgressFn};
 use crate::hints::{head_start, symbols_by_file};
-use crate::prompts::{evidence_repair_prompt, maker_prompt_for, patch_repair_prompt, shape_repair_prompt, Scope};
+use crate::prompts::{
+    evidence_repair_prompt, maker_prompt_for, patch_repair_prompt, roots_section, shape_repair_prompt, Scope,
+};
 use crate::schemas::{Schema, MAP, MAP_PATCH};
 
 pub struct MakeOptions {
@@ -122,6 +126,112 @@ fn pinned(parsed: ParseResult, root: &Path) -> ParseResult {
     }
 }
 
+/// A root of the map besides this repo (D20) that can be read now: declared in `.nonio/roots.json`, and cloned or
+/// found at its `path`.
+#[derive(Debug, Clone)]
+pub struct HereRoot {
+    pub id: String,
+    pub dir: PathBuf,
+    pub commit: Option<String>,
+}
+
+/// The roots declared for the repo at `root` that can be read now. A `roots.json` that isn't valid gives none.
+pub fn readable_roots(root: &Path) -> Vec<HereRoot> {
+    let declared = load_roots(root).unwrap_or_default();
+    root_states(root, &declared)
+        .into_iter()
+        .filter(|s| s.problem.is_none())
+        .map(|s| HereRoot { id: s.id, dir: s.dir, commit: s.commit })
+        .collect()
+}
+
+/// The id of this repo, as the first of a map's roots: its folder's name in the form root ids take, unless another
+/// root has that id.
+pub fn home_id(root: &Path, others: &[HereRoot]) -> String {
+    let name = fs_name(root);
+    let mut id: String = name
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(40)
+        .collect();
+    if id.len() < 2 {
+        id = "home".into();
+    }
+    while others.iter().any(|r| r.id == id) {
+        id.push_str("-home");
+    }
+    id
+}
+
+fn fs_name(root: &Path) -> String {
+    let real = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Gives a map the roots it reads (D20): this repo first, then each readable root it cites by `<id>:`, each with the
+/// commit it was read at. A map that cites no other root is left as it is.
+fn with_roots(output: &Value, root: &Path, others: &[HereRoot]) -> Value {
+    let mut v = output.clone();
+    if others.is_empty() {
+        return v;
+    }
+    let text = output.to_string();
+    let cited: Vec<&HereRoot> = others.iter().filter(|r| text.contains(&format!("\"{}:", r.id))).collect();
+    if cited.is_empty() {
+        return v;
+    }
+    let mut list = vec![json!({ "id": home_id(root, others), "commit": resolve_commit(root, "HEAD") })];
+    list.extend(cited.iter().map(|r| json!({ "id": r.id, "commit": r.commit })));
+    if let Value::Object(o) = &mut v {
+        o.insert("roots".into(), Value::Array(list));
+    }
+    v
+}
+
+/// The code behind a box or arrow, read in the root its code is in (D20). Files from another root keep its prefix.
+pub fn code_of_item(map: &CodeMap, root: &Path, item: &str, when: When) -> std::io::Result<Option<CodeView>> {
+    let roots = map.roots.as_deref();
+    let (evidence, symbol) = if let Some(n) = map.nodes.iter().find(|n| n.id == item) {
+        (&n.evidence, n.symbol.as_deref())
+    } else if let Some(e) = map.edges.iter().find(|e| e.id == item) {
+        (&e.evidence, None)
+    } else {
+        return Ok(None);
+    };
+    let first = symbol.or_else(|| evidence.first().map(|e| e.file.as_str())).unwrap_or("");
+    let Some(id) = split_root(roots, first).0 else {
+        let scanner = Scanner::new(root, list_repo_files(root, DEFAULT_IGNORE));
+        return code_of(map, root, &scanner, item, when);
+    };
+    let Some(here) = readable_roots(root).into_iter().find(|r| r.id == id) else { return Ok(None) };
+    // The item alone, as a map of that root.
+    let strip = |p: &str| split_root(roots, p).1.to_string();
+    let mut sub = map.clone();
+    sub.nodes.retain(|n| n.id == item);
+    sub.edges.retain(|e| e.id == item);
+    for n in &mut sub.nodes {
+        n.symbol = n.symbol.as_deref().map(strip);
+        n.evidence.retain(|e| split_root(roots, &e.file).0 == Some(id));
+        n.evidence.iter_mut().for_each(|e| e.file = strip(&e.file));
+    }
+    for e in &mut sub.edges {
+        e.evidence.retain(|x| split_root(roots, &x.file).0 == Some(id));
+        e.evidence.iter_mut().for_each(|x| x.file = strip(&x.file));
+    }
+    sub.since = roots.and_then(|r| r.iter().find(|x| x.id == id)).and_then(|r| r.since.clone());
+    sub.roots = None;
+    let scanner = Scanner::new(&here.dir, list_repo_files(&here.dir, DEFAULT_IGNORE));
+    let view = code_of(&sub, &here.dir, &scanner, item, when)?;
+    Ok(view.map(|mut v| {
+        v.blocks.iter_mut().for_each(|b| b.file = format!("{id}:{}", b.file));
+        v
+    }))
+}
+
 /// The checker's report, with facts from every backend.
 pub fn check_map(map: &CodeMap, root: &Path) -> Result<CheckReport, MakeError> {
     let scanner = Scanner::new(root, list_repo_files(root, DEFAULT_IGNORE));
@@ -171,6 +281,22 @@ pub async fn make_map(o: MakeOptions) -> Result<MakeResult, MakeError> {
         let symbols = symbols_by_file(h.scan.as_ref());
         (h.text, symbols)
     };
+    // Other repos the map may read (D20): each one's head start, under its id.
+    let others = readable_roots(&o.root);
+    let hints = if others.is_empty() {
+        hints
+    } else {
+        let mut out = vec![hints, roots_section(&home_id(&o.root, &others), &others)];
+        for r in &others {
+            out.push(format!(
+                "## Head start for the repo `{}` (paths here are inside it: write them as `{}:<path>`)\n{}",
+                r.id,
+                r.id,
+                head_start(&r.dir).text
+            ));
+        }
+        out.join("\n\n")
+    };
     let symbols_in = move |file: &str| symbols.get(file).cloned().unwrap_or_default();
     status(format!("{who} is exploring the code"));
     let run = |prompt: String, resume: Option<String>, schema: &'static Schema| {
@@ -196,7 +322,7 @@ pub async fn make_map(o: MakeOptions) -> Result<MakeResult, MakeError> {
     loop {
         let parsed = match (&current, reply) {
             (Some(map), Reply::Patch) => apply_patch(map, &res.output),
-            _ => parse_map(&with_question(&res.output, &o.question)),
+            _ => parse_map(&with_roots(&with_question(&res.output, &o.question), &o.root, &others)),
         };
         let parsed = pinned(parsed, &o.root);
         let parsed_ok = parsed.is_ok();

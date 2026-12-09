@@ -71,6 +71,11 @@ team shares it:
 Each root needs a `path` or a `remote`; at most 7 roots, so a map reads at most 8 with this repo. `.nonio/repos/` is
 in `.nonio/.gitignore`. See [`nonio roots`](cli.md#nonio-roots).
 
+When you ask for a map, the agent is told about every root it can read now, with each one's head start, and explores
+them like this repo. The map lists the roots it cites (this repo first, with its folder's name as the id) and the
+commit each was read at. On the page, code from another root shows its id (`api: OrderController.java`) and opens in
+that root's folder. Fixes change only this repo: a fix that edits another root is refused.
+
 ## When the repo refuses writes
 
 Some agents run MCP servers in a sandbox: Cursor's lets them write only to `/tmp`. When `.nonio/maps` can't be

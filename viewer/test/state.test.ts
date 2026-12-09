@@ -189,6 +189,13 @@ describe('editor links', () => {
     expect(editorUrl('vscode', '/Users/me/my app/', 'src/a b.ts', 12)).toBe('vscode://file/Users/me/my%20app/src/a%20b.ts:12');
     expect(editorUrl('cursor', 'C:\\code\\app', 'src/x.ts', 3)).toBe('cursor://file/C:/code/app/src/x.ts:3');
   });
+  it('open a file of another repo in that repo\'s folder', async () => {
+    const { whereIs } = await import('../src/editor');
+    const roots = { api: '/code/shop-api' };
+    expect(whereIs('/code/shop', roots, 'api:src/x.ts')).toEqual(['/code/shop-api', 'src/x.ts']);
+    expect(whereIs('/code/shop', roots, 'src/x.ts')).toEqual(['/code/shop', 'src/x.ts']);
+    expect(whereIs('/code/shop', undefined, 'web:src/x.ts')).toEqual(['/code/shop', 'web:src/x.ts']);
+  });
 });
 
 describe('a question about a walkthrough step', () => {
