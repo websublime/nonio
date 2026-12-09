@@ -115,8 +115,14 @@ proves:
 - **Links without the extension.** Doc sites (VitePress, Docusaurus) write a relative link to a page without its
   extension: `[options](./server-options#host)` for `server-options.md` next to the file. It is an import of that
   page when nothing else can be meant: no file has the name as written, exactly one of `<path>.md` and
-  `<path>.markdown` exists, and there is no `<path>/index.md` or `<path>/README.md`. A link from the site's root
-  (`/guide/api`) is not read this way, since where the site's root is isn't known.
+  `<path>.markdown` exists, and there is no `<path>/index.md` or `<path>/README.md`.
+- **Links from the site's root.** In a VitePress site (the nearest folder above the file with a
+  `.vitepress/config.{js,ts,mjs,mts}`), a link that starts with `/` is read from that folder as VitePress routes it:
+  `/guide/` is `guide/index.md`; `/guide/api`, `/guide/api.md` and `/guide/api.html` are `guide/api.md` (or
+  `guide/api/index.md`; nothing when both exist); what is no page is a file of the site as written or in its
+  `public` folder (`/logo.svg`). A config that names `srcDir`, `rewrites` or `extends` puts pages somewhere the
+  files don't show, so links from the root prove nothing there. Other doc sites (Docusaurus, MkDocs) are not read
+  yet: outside a VitePress site, `/path` is a file from the repo's root, as GitHub reads it, or nothing.
 
 Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
 text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a

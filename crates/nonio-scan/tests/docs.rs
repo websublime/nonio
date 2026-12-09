@@ -193,6 +193,105 @@ fn a_relative_link_without_its_extension_is_the_page_next_to_it_when_only_one_ca
     assert_eq!(imports("docs/guide.md", "[me](./guide#top) [me](guide)"), Vec::<String>::new());
 }
 
+/// A repo whose files have text, for the configs a doc site is read from.
+struct Texts(Vec<(&'static str, &'static str)>);
+
+impl RepoView for Texts {
+    fn exists(&self, path: &str) -> bool {
+        self.0.iter().any(|(p, _)| *p == path)
+    }
+    fn text(&self, path: &str) -> Option<Rc<str>> {
+        self.0.iter().find(|(p, _)| *p == path).map(|(_, t)| Rc::from(*t))
+    }
+}
+
+fn vitepress(config: &'static str) -> Texts {
+    let files = [
+        "docs/index.md",
+        "docs/team.md",
+        "docs/guide/index.md",
+        "docs/guide/features.md",
+        "docs/guide/api.md",
+        "docs/guide/api/index.md",
+        "docs/public/logo.svg",
+        "docs/images/flow.png",
+        "docs/LICENSE.md",
+        // Outside the site, at the repo's root.
+        "README.md",
+        "LICENSE",
+        "team.md",
+        "guide/features.md",
+    ];
+    let mut all = vec![("docs/.vitepress/config.ts", config)];
+    all.extend(files.map(|f| (f, "")));
+    Texts(all)
+}
+
+fn site_imports(repo: &Texts, path: &str, src: &str) -> Vec<String> {
+    doc_facts(repo, path, src).imports.into_iter().map(|i| i.to).collect()
+}
+
+#[test]
+fn a_link_from_the_root_of_a_vitepress_site_is_read_as_its_routing_reads_it() {
+    let repo = vitepress("export default defineConfig({ cleanUrls: true, base: '/docs/' })");
+    let src = [
+        "[team](/team) [home](/) [guide](/guide/#intro) [features](/guide/features.html) [md](/guide/features.md?x)",
+        "![logo](/logo.svg) ![flow](/images/flow.png) [license](/LICENSE)",
+    ]
+    .join("\n");
+    assert_eq!(
+        site_imports(&repo, "docs/blog/post.md", &src),
+        [
+            "docs/team.md",
+            "docs/index.md",
+            "docs/guide/index.md",
+            "docs/guide/features.md",
+            "docs/public/logo.svg",
+            "docs/images/flow.png",
+            "docs/LICENSE.md",
+        ]
+    );
+    // A page and a folder's index with one name, a page that isn't there, a way out of the site: nothing.
+    let none = "[a](/guide/api) [b](/missing) [c](/guide/missing/) [d](/../README.md) [e](/docs/team) [f](//team)";
+    assert_eq!(site_imports(&repo, "docs/blog/post.md", none), Vec::<String>::new());
+    // Relative links are read as anywhere else.
+    assert_eq!(
+        site_imports(&repo, "docs/guide/features.md", "[a](../team) [b](./index.md)"),
+        ["docs/team.md", "docs/guide/index.md"]
+    );
+}
+
+#[test]
+fn outside_a_vitepress_site_a_link_from_the_root_is_from_the_repo_s_root() {
+    let repo = vitepress("export default {}");
+    // The README is above the site: `/team` is no file of the repo as written, `/LICENSE` is.
+    assert_eq!(
+        site_imports(&repo, "README.md", "[a](/team) [b](/LICENSE) [c](/guide/features.md)"),
+        ["LICENSE", "guide/features.md"]
+    );
+}
+
+#[test]
+fn a_vitepress_config_that_moves_pages_proves_no_link_from_the_root() {
+    for config in [
+        "export default defineConfig({ srcDir: 'src' })",
+        "export default { rewrites: { 'en/:rest*': ':rest*' } }",
+        "export default { extends: base }",
+    ] {
+        let repo = vitepress(config);
+        assert_eq!(
+            site_imports(&repo, "docs/blog/post.md", "[team](/team) [f](/guide/features.md) [l](/LICENSE)"),
+            Vec::<String>::new(),
+            "{config}"
+        );
+        // Relative links don't depend on the config.
+        assert_eq!(site_imports(&repo, "docs/blog/post.md", "[team](../team)"), ["docs/team.md"]);
+    }
+    // A name that only contains one of those words changes nothing.
+    let repo = vitepress("export default extendConfig({ title: 'x', rewritesOff: 1 })");
+    assert_eq!(site_imports(&repo, "docs/blog/post.md", "[team](/team)"), ["docs/team.md"]);
+}
+
 #[test]
 fn each_file_is_imported_once_and_a_file_never_imports_itself() {
     let src = "[a](guide.md) [b](./guide.md#x) [self](arch.md#top) [anchor](#top) [again](../docs/guide.md)";
