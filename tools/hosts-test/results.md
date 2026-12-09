@@ -33,12 +33,15 @@ in the code; it must be 0.
 | 9 |  |  |  |  |  |  |  |  |
 | 10 |  |  |  |  |  |  |  |  |
 | 11 |  |  |  |  |  |  |  |  |
+| 11d |  |  |  |  |  |  |  |  |
+| 11e |  |  |  |  |  |  |  |  |
 
 - Map 11 in C4 notation (types under the names, cylinder, dashed boundaries, dotted text-only arrows, key, shopper as a person):
 - `nonio export <id>` and `--format mermaid-c4` in a terminal print and open in Structurizr and mermaid.live:
 - **Export C4** on the page downloads the same `.dsl` and `.mmd`:
 - `nonio_export` from the chat gives the same text:
 - Only confirmed arrows in every export:
+- Map 11d exports as `systemContext` / `C4Context` (shop as `System`, Stripe and Resend as `System_Ext`):
 
 ## E. Viewer
 

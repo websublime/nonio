@@ -10,16 +10,16 @@ against the code before the map is shown. nonio needs no API key: it uses the mo
 |---|---|
 | [Getting started](getting-started.md) | Installing the binary and the plugin, and asking for a first map |
 | [Hosts](hosts.md) | Cursor, Claude Code, Codex, Copilot CLI and VS Code: how each installs nonio and what differs between them |
-| [Maps](maps.md) | What a map can show: flows, journeys, timelines, containers, every one of something, proposals, changes, gaps |
+| [Maps](maps.md) | What a map can show: flows, journeys, timelines, system context, containers, every one of something, proposals, changes, gaps, several repos |
 | [The viewer](viewer.md) | The map page in the browser: walkthrough, selecting, asking, fixes, the code behind a box |
-| [Containers and C4](containers-and-c4.md) | Container maps, drawn in C4 notation and exported to Structurizr DSL or Mermaid C4 |
-| [The `.nonio/` folder](nonio-folder.md) | What nonio writes in your repo, what it never reads, and sharing maps |
+| [Containers and C4](containers-and-c4.md) | Context and container maps, drawn in C4 notation, zoomed level to level, and exported to Structurizr DSL or Mermaid C4 |
+| [The `.nonio/` folder](nonio-folder.md) | What nonio writes in your repo, what it never reads, sharing maps, and the other repos a map can read (`roots.json`) |
 
 ## Reference
 
 | Page | What it covers |
 |---|---|
-| [Command line](cli.md) | `nonio mcp`, `nonio export`, options and environment variables |
+| [Command line](cli.md) | `nonio mcp`, `nonio export`, `nonio roots`, options and environment variables |
 | [MCP tools](mcp-tools.md) | The `nonio_*` tools the agent calls, and the protocol behind them |
 | [The checker](checker.md) | How each claim is checked, `fact` versus `text`, and what confirmed means |
 | [The scanner](scanner.md) | The code facts: languages, routes, HTTP clients, tables, configuration |

@@ -295,13 +295,13 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
     });
     defs.push(ToolDef {
         name: EXPORT,
-        title: "Export a container map",
+        title: "Export a C4 map",
         read_only: true,
         description: "Check a saved container or context map (made with level \"containers\" or \"context\") against the code and return it as a C4 model: Structurizr DSL, or Mermaid C4 with format \"mermaid-c4\". Only what the check confirms is in it, each part tagged nonio:fact or nonio:text by what proves it. Give the text to the person as it is.".into(),
         schema: json!({
             "type": "object",
             "properties": {
-                "map_id": { "type": "string", "description": "The saved container map's id." },
+                "map_id": { "type": "string", "description": "The saved container or context map's id." },
                 "format": { "type": "string", "enum": ["structurizr", "mermaid-c4"], "description": "Structurizr DSL (the default) or Mermaid C4." },
                 "repo": repo,
             },

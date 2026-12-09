@@ -95,6 +95,14 @@ containers is checked by what each container holds (D36):
 - **To a service that only runs an image (a database):** `A` reads or writes a table in its code, and a URL in `A`'s
   compose `environment`, or the `spring.datasource.url` of the application built from `A`'s folder (with compose's
   variables filled in), names that service as its host.
+- **To an outside system** (an `external` box, on a container or a context map): the outside box cites a line in
+  `A`'s code. A `request` arrow needs a request there whose literal host is outside the repo (a domain name, not
+  loopback, not an IP address, not a `spring.application.name` or compose service of the repo) and named on that line;
+  an `imports` arrow needs that line to be the import of a package (Node's own modules don't count). That the host or
+  package is an outside system is the map's claim; the check proves only that `A` talks to it.
+
+On a context map the system box stands for all the code under its manifest's folder, or, cited at a compose file's
+`services:` line, under the compose file's folder, so its arrows to outside systems are checked the same way.
 
 ## Gaps
 

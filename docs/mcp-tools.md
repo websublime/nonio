@@ -15,7 +15,7 @@ server's instructions, written for the client that connected, tell it how (D08).
 | `nonio_next` | all | Gets the next request: after a channel message (Claude Code), or when a result says nonio is still working (other hosts, waiting up to the profile's limit) |
 | `nonio_open` | all | Opens saved maps: one by id, or the list. Returns the maps saved in the repo |
 | `nonio_screens` | all | Lists what the repo can show of its screens: pages served on this machine now, HTML files, preview setups, image files. Costs nothing |
-| `nonio_export` | all | Checks a saved container map and returns it as a C4 model: Structurizr DSL or Mermaid C4, only what the check confirmed ([Containers and C4](containers-and-c4.md)) |
+| `nonio_export` | all | Checks a saved container or context map and returns it as a C4 model: Structurizr DSL or Mermaid C4, only what the check confirmed ([Containers and C4](containers-and-c4.md)) |
 | `nonio_capture` | all | Screenshots one page (a `url` on this machine, or an HTML `file` in the repo) so it can be a box's `screen`. Returns the image, the labelled things on it, and the capture id |
 | `nonio_listen` | Claude Code only | Waits in the background for the next question asked on the map page; returns with a request when the person asks |
 | `nonio_ask` | every host but Claude Code | Asks about an open map with a question the person typed in the agent's chat; nonio adds what they selected on the page |
@@ -27,14 +27,14 @@ Claude Code sees 9 tools (with `nonio_listen`); every other host sees 10 (with `
 
 | Tool | Arguments |
 |---|---|
-| `nonio_map` | `question` (required, up to 300 characters, the person's own words); `inventory` (`true` only for "every one of something"); `level` (`"containers"` only for how the system is put together); `repo` |
+| `nonio_map` | `question` (required, up to 300 characters, the person's own words); `inventory` (`true` only for "every one of something"); `level` (`"containers"` only for how the system is put together, `"context"` only for who uses it and which outside systems it talks to); `repo` |
 | `nonio_submit` | `request_id`, `output` (JSON matching the request's schema) |
 | `nonio_fail` | `request_id`, `reason` |
 | `nonio_next` | none |
 | `nonio_open` | `map_id` (leave out for the list); `repo` |
 | `nonio_screens` | `repo` |
 | `nonio_capture` | `url` (a page on this machine, e.g. `http://localhost:3000/patients`) or `file` (a repo-relative `.html` file); `repo` |
-| `nonio_export` | `map_id` (required, a saved container map); `format` (`structurizr`, the default, or `mermaid-c4`); `repo` |
+| `nonio_export` | `map_id` (required, a saved container or context map); `format` (`structurizr`, the default, or `mermaid-c4`); `repo` |
 | `nonio_listen` | none |
 | `nonio_ask` | `question` (required, up to 2000 characters); `url` (the map page's current URL, if known) |
 | `nonio_more` | `request_id`; `part` (2 for the second; leave out for the next) |
