@@ -1294,7 +1294,7 @@ checksum = "a5eb86a92577833b75522336f210c49d9ebd7dd55a44d80a92e68c668a75f27c"
 
 [[package]]
 name = "nonio-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "nonio-core",
  "nonio-server",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "nonio-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "indexmap",
  "nonio-facts",
@@ -1322,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "nonio-facts"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "globset",
  "regex",
@@ -1332,7 +1332,7 @@ dependencies = [
 
 [[package]]
 name = "nonio-scan"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "code2graph",
  "fancy-regex",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "nonio-server"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "axum",
  "base64 0.22.1",
