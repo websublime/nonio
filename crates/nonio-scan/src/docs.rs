@@ -4,7 +4,7 @@
 //! `docs/arch.md` is `docs/arch.md#facts-contract`); its span is the section, up to the next heading of the same
 //! level or above, so a change to the text under it shows as a change to the section. A link or image whose
 //! target is a file this version of the repo has is an [`ImportFact`] to that file; so is a relative link to a page
-//! written without its extension, when only one page can be meant. Everything else gives nothing:
+//! written without its extension, when only one page can be meant, and a link from the root of a VitePress site. Everything else gives nothing:
 //! a link to a site, to a folder, to a file that isn't there, a path or a name written in code, raw HTML.
 
 use indexmap::IndexSet;
@@ -132,13 +132,20 @@ fn anchor(text: &str, taken: &mut IndexSet<String>) -> Option<String> {
 /// without its extension, as doc sites write them (`./server-options` for `server-options.md` next to the file).
 /// That reading is taken only when it can mean one page: no file has the name as written, exactly one of
 /// `<path>.md` and `<path>.markdown` exists, and no `<path>/index.md` or `<path>/README.md` could be meant instead.
-/// A link from the site's root (`/guide/x`) is never read this way: where the site's root is isn't known.
+/// A link from the site's root (`/guide/x`) is read from the root of the VitePress site the file is in
+/// ([`site_page`]); in any other doc site it gives nothing, since where the site's root is isn't known.
 fn linked_file(repo: &dyn RepoView, from: &str, dest: &str) -> Option<String> {
+    let path = dest.split(['#', '?']).next().unwrap_or("").trim();
+    // In a doc site, a link from `/` is from the site's root, not the repo's.
+    if path.starts_with('/') && !path.starts_with("//") {
+        if let Some(site) = vitepress_site(repo, from) {
+            return site_page(repo, &site?, path);
+        }
+    }
     let to = link_target(from, dest)?;
     if repo.exists(&to) {
         return Some(to);
     }
-    let path = dest.split(['#', '?']).next().unwrap_or("").trim();
     if path.starts_with('/') || path.ends_with('/') || path.ends_with('.') {
         return None;
     }
@@ -148,6 +155,66 @@ fn linked_file(repo: &dyn RepoView, from: &str, dest: &str) -> Option<String> {
     match (pages.as_slice(), folder) {
         ([page], false) => Some(page.clone()),
         _ => None,
+    }
+}
+
+/// The config files VitePress reads, in the `.vitepress` folder of the site's root.
+const VITEPRESS_CONFIGS: [&str; 4] = ["config.js", "config.ts", "config.mjs", "config.mts"];
+
+/// The VitePress site the file is a page of: the nearest folder above it with a `.vitepress/config.*` (`""` for the
+/// repo root). `None` when the file is in no site. `Some(None)` when it is in one whose pages can't be placed from
+/// the files alone: its config names `srcDir`, `rewrites` or `extends`, or can't be read.
+fn vitepress_site(repo: &dyn RepoView, from: &str) -> Option<Option<String>> {
+    let mut dir = dirname(from);
+    loop {
+        let at =
+            |name: &str| if dir.is_empty() { format!(".vitepress/{name}") } else { format!("{dir}/.vitepress/{name}") };
+        if let Some(config) = VITEPRESS_CONFIGS.iter().map(|c| at(c)).find(|c| repo.exists(c)) {
+            let plain = repo.text(&config).is_some_and(|text| !moves_pages(&text));
+            return Some(plain.then(|| dir.to_string()));
+        }
+        if dir.is_empty() {
+            return None;
+        }
+        dir = dirname(dir);
+    }
+}
+
+/// Whether a VitePress config names an option that puts pages somewhere other than where their files are.
+fn moves_pages(config: &str) -> bool {
+    ["srcDir", "rewrites", "extends"].iter().any(|word| {
+        config.match_indices(word).any(|(i, _)| {
+            let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+            !config[..i].ends_with(ident) && !config[i + word.len()..].starts_with(ident)
+        })
+    })
+}
+
+/// The file a link from the root of a VitePress site leads to (`path` starts with `/`), as its routing reads it:
+/// `/guide/` is `guide/index.md`, `/guide/api.md` and `/guide/api.html` are `guide/api.md`, `/guide/api` is
+/// `guide/api.md` or `guide/api/index.md` (nothing when both exist), and what is no page is a file of the site
+/// as written or in its `public` folder (`/logo.svg`).
+fn site_page(repo: &dyn RepoView, site: &str, path: &str) -> Option<String> {
+    let path = percent_decode(path)?;
+    if path.contains('\\') || path.split('/').any(|seg| seg == "..") {
+        return None;
+    }
+    let inside = |rest: &str| normalize_path(&format!("{site}/{rest}")).filter(|p| !p.is_empty());
+    let rest = path.trim_start_matches('/');
+    let found = |candidate: String| inside(&candidate).filter(|p| repo.exists(p));
+    if rest.is_empty() || rest.ends_with('/') {
+        return found(format!("{rest}index.md"));
+    }
+    if is_doc_file(rest) {
+        return found(rest.to_string());
+    }
+    if let Some(page) = rest.strip_suffix(".html") {
+        return found(format!("{page}.md"));
+    }
+    match (found(format!("{rest}.md")), found(format!("{rest}/index.md"))) {
+        (Some(_), Some(_)) => None,
+        (Some(page), None) | (None, Some(page)) => Some(page),
+        (None, None) => found(rest.to_string()).or_else(|| found(format!("public/{rest}"))),
     }
 }
 
