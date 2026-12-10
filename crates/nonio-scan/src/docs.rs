@@ -6,16 +6,19 @@
 //! target is a file this version of the repo has is an [`ImportFact`] to that file; so is a relative link to a page
 //! written without its extension, when only one page can be meant, and a link from the root of a VitePress site. Everything else gives nothing:
 //! a link to a site, to a folder, to a file that isn't there, a path or a name written in code, raw HTML.
+//!
+//! An `.mdx` file is read the same way, with two differences: what is inside an MDX comment (`{/* … */}`) is not
+//! read, and its `import` lines are imports of the repo files they resolve to by relative path.
 
 use indexmap::IndexSet;
 use nonio_facts::{FileFacts, ImportFact, RepoView, Span, SymbolFact, SymbolKind};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::hash::{hash_text, squash};
-use crate::resolve::{dirname, normalize_path};
+use crate::resolve::{dirname, is_relative, normalize_path, resolve_specifier};
 
-/// The extensions read as Markdown.
-pub const DOC_EXTENSIONS: [&str; 2] = [".md", ".markdown"];
+/// The extensions read as Markdown; `.mdx` is Markdown with imports and JSX.
+pub const DOC_EXTENSIONS: [&str; 3] = [".md", ".markdown", ".mdx"];
 
 pub fn is_doc_file(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -28,8 +31,25 @@ struct Heading {
     start: usize,
 }
 
-/// Facts for the Markdown file `path` with content `source`.
+fn is_mdx(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with(".mdx")
+}
+
+/// Resolves an import specifier written in a file to a repo path (or `vendor:<pkg>`).
+pub type Resolve<'r> = &'r dyn Fn(&str, &str) -> Option<String>;
+
+/// Facts for the Markdown file `path` with content `source`. The imports of an `.mdx` file resolve by relative
+/// path only; [`doc_facts_with`] takes the repo's resolver.
 pub fn doc_facts(repo: &dyn RepoView, path: &str, source: &str) -> FileFacts {
+    let exists = |p: &str| repo.exists(p);
+    doc_facts_with(repo, path, source, &|from, spec| resolve_specifier(from, spec, &exists, None))
+}
+
+/// [`doc_facts`], with `resolve` for the `import` lines of an `.mdx` file.
+pub fn doc_facts_with(repo: &dyn RepoView, path: &str, text: &str, resolve: Resolve<'_>) -> FileFacts {
+    // An MDX comment is not text of the page: a link inside one links nothing. Blanked in place, so offsets hold.
+    let masked = is_mdx(path).then(|| mask_mdx_comments(text));
+    let source = masked.as_deref().unwrap_or(text);
     // GitHub's Markdown, plus front matter (so a `---` block at the top isn't read as a heading).
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
@@ -40,8 +60,17 @@ pub fn doc_facts(repo: &dyn RepoView, path: &str, source: &str) -> FileFacts {
     let mut headings: Vec<Heading> = Vec::new();
     let mut open: Option<Heading> = None;
     let mut imports: IndexSet<String> = IndexSet::new();
+    // How many block quotes and lists the parser is inside: an `import` is one only at the top level.
+    let mut nested = 0usize;
     for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
         match event {
+            Event::Start(Tag::BlockQuote(_) | Tag::List(_)) => nested += 1,
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_)) => nested = nested.saturating_sub(1),
+            Event::Start(Tag::Paragraph) if nested == 0 && masked.is_some() => {
+                for to in esm_imports(path, source, range, resolve) {
+                    imports.insert(to);
+                }
+            }
             Event::Start(Tag::Heading { level, .. }) => {
                 open = Some(Heading { level: depth(level), text: String::new(), start: range.start });
             }
@@ -78,17 +107,53 @@ pub fn doc_facts(repo: &dyn RepoView, path: &str, source: &str) -> FileFacts {
             parent: above.last().map(|(_, id)| id.clone()),
             span: Span { start: h.start, end },
             sig_hash: hash_text(&format!("{}|{}", h.level, squash(&h.text))),
-            body_hash: hash_text(&squash(&source[h.start..end])),
+            body_hash: hash_text(&squash(&text[h.start..end])),
         });
         above.push((h.level, id));
     }
 
     FileFacts {
-        hash: hash_text(source),
+        hash: hash_text(text),
         imports: imports.into_iter().map(|to| ImportFact { to, type_only: false }).collect(),
         symbols,
         ..FileFacts::empty(path)
     }
+}
+
+/// `{/* … */}` blanked, byte for byte (line breaks kept). An unclosed one is left as it is.
+fn mask_mdx_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{/*") {
+        let Some(len) = rest[start..].find("*/}").map(|i| i + 3) else { break };
+        out.push_str(&rest[..start]);
+        out.extend(rest[start..start + len].chars().flat_map(|c| {
+            let fill = if c == '\n' { '\n' } else { ' ' };
+            std::iter::repeat_n(fill, c.len_utf8())
+        }));
+        rest = &rest[start + len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The repo files an MDX file imports in the block at `range`, when that block is ESM: a top-level paragraph that
+/// starts a line with `import` or `export`, as MDX reads it. Only what resolves to a file of the repo counts: a
+/// package, or an alias of the doc site (`@site/…`, `@theme/…`), gives nothing.
+fn esm_imports(path: &str, source: &str, range: std::ops::Range<usize>, resolve: Resolve<'_>) -> Vec<String> {
+    let at_line_start = range.start == 0 || source.as_bytes()[range.start - 1] == b'\n';
+    let block = &source[range];
+    if !at_line_start || !(block.starts_with("import ") || block.starts_with("import{") || block.starts_with("export "))
+    {
+        return Vec::new();
+    }
+    crate::record::module_record("esm.tsx", block)
+        .specs
+        .iter()
+        .filter(|s| is_relative(&s.spec))
+        .filter_map(|s| resolve(path, &s.spec))
+        .filter(|to| !to.starts_with("vendor:") && to != path)
+        .collect()
 }
 
 fn depth(level: HeadingLevel) -> u8 {
