@@ -1,3 +1,37 @@
+## 0.1.9 (2026-12-10)
+
+### Fixes
+
+#### Doc links and imports from the folder of a Docusaurus site
+
+In a Docusaurus site (a folder with `docusaurus.config.*`), `@site/…` is now read as that folder, in Markdown links
+and in the imports of `.mdx` files. A link from the root to a Markdown file (`/guides/intro.mdx`) is an import when
+one folder between the page and the site's folder has that file, and a link from the root to another file
+(`/img/logo.png`) is the file in `static`, unless the config names `staticDirectories`. URL paths (`/docs/intro`)
+still prove nothing: they are routes.
+
+#### Doc links written without the extension
+
+A relative link in a Markdown file to a page written without its extension, as VitePress and Docusaurus sites write
+them (`[options](./server-options#host)` for `server-options.md`), is now an import of that page, when only one page
+can be meant: no file has the name as written, one of `<path>.md` and `<path>.markdown` exists, and no
+`<path>/index.md` or `<path>/README.md` does. Links from the site's root (`/guide/api`) still prove nothing.
+
+#### MDX files as docs
+
+`.mdx` files are now read as docs, like Markdown: headings are sections a box can name, links to files of the repo
+are imports, and a relative link without its extension can lead to an `.mdx` page. On top of that, the page's own
+`import` lines are imports of the repo files they resolve to, and what is inside an MDX comment (`{/* … */}`) is not
+read. Before, an `.mdx` file was read as JavaScript: it had no sections, and an `import` in one of its code samples
+counted as an import of the page.
+
+#### Doc links from the root of a VitePress site
+
+In a VitePress site (a folder with `.vitepress/config.*`), a Markdown link that starts with `/` is now read from the
+site's root the way VitePress routes it: `/guide/` is `guide/index.md`, `/guide/api` and `/guide/api.html` are
+`guide/api.md`, and `/logo.svg` is the file in `public`. Such a link is an import the checker can prove. A config that
+names `srcDir`, `rewrites` or `extends` proves nothing, and other doc sites are not read yet.
+
 ## 0.1.8 (2026-12-09)
 
 ### Fixes
