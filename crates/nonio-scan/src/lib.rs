@@ -43,7 +43,7 @@ use std::rc::Rc;
 
 use nonio_facts::{Extractor, FileFacts, RepoView};
 
-pub use docs::{doc_facts, is_doc_file, DOC_EXTENSIONS};
+pub use docs::{doc_facts, doc_facts_with, is_doc_file, DOC_EXTENSIONS};
 pub use entries::{package_entries, PackageEntry};
 pub use extract::{extract_facts, ExtractContext, RoutePattern};
 pub use fallback::strip_comments;
@@ -104,6 +104,12 @@ impl OxcExtractor {
     pub fn with_routes(mut self, routes: Vec<RoutePattern>) -> Self {
         self.routes = routes;
         self
+    }
+
+    /// The repo path (or `vendor:<pkg>`) `spec` names when imported from `from`.
+    fn resolve_from(&self, repo: &dyn RepoView, from: &str, spec: &str) -> Option<String> {
+        let exists = |p: &str| repo.exists(p);
+        resolve_specifier(from, spec, &exists, Some(self.resolver()))
     }
 
     fn resolver(&self) -> &RepoResolver {
@@ -212,7 +218,8 @@ impl Extractor for Scanner {
             return Some(FileFacts { hash: hash::hash_text(source), spring, ..FileFacts::empty(path) });
         }
         if is_doc_file(path) {
-            return Some(doc_facts(repo, path, source));
+            let resolve = |from: &str, spec: &str| self.oxc.resolve_from(repo, from, spec);
+            return Some(doc_facts_with(repo, path, source, &resolve));
         }
         if is_graph_file(path) {
             self.graph.extract(repo, path, source)

@@ -15,7 +15,7 @@ when something isn't literal text, or could be read two ways, it gives no fact r
 | `.java`, `.kt`, `.kts`, `.py` | `code2graph` precise tier behind an adapter (`GraphExtractor`, D14, D15) | Symbols, calls, imports; Spring routes, HTTP client requests and Spring Data tables in Java (routes in Kotlin too) |
 | `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` | YAML | Services |
 | `application.{yml,yaml,properties}`, `bootstrap.*` | YAML and properties | Spring Boot settings |
-| `.md`, `.markdown` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports |
+| `.md`, `.markdown`, `.mdx` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports; in `.mdx`, its `import` lines too |
 | `.go` | none yet | No facts; claims there are checked by their text |
 
 Symbol ids are `<path>#<name>`: `src/orders.ts#createOrder`, `OrderList.vue#refresh`,
@@ -114,8 +114,8 @@ proves:
   checked.
 - **Links without the extension.** Doc sites (VitePress, Docusaurus) write a relative link to a page without its
   extension: `[options](./server-options#host)` for `server-options.md` next to the file. It is an import of that
-  page when nothing else can be meant: no file has the name as written, exactly one of `<path>.md` and
-  `<path>.markdown` exists, and there is no `<path>/index.md` or `<path>/README.md`.
+  page when nothing else can be meant: no file has the name as written, exactly one of `<path>.md`,
+  `<path>.markdown` and `<path>.mdx` exists, and there is no `<path>/index.md` or `<path>/README.md`.
 - **Links from the site's root.** In a VitePress site (the nearest folder above the file with a
   `.vitepress/config.{js,ts,mjs,mts}`), a link that starts with `/` is read from that folder as VitePress routes it:
   `/guide/` is `guide/index.md`; `/guide/api`, `/guide/api.md` and `/guide/api.html` are `guide/api.md` (or
@@ -126,7 +126,16 @@ proves:
 
 Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
 text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a
-code sample. Front matter is skipped. `.mdx` and HTML files are not read as docs yet.
+code sample. Front matter is skipped. HTML files are not read as docs yet.
+
+An `.mdx` file is read the same way, with what MDX adds:
+
+- its `import` and `export … from` lines, at the top level of the page, are imports of the repo files they resolve
+  to by relative path (`import Chart from '../src/Chart'`), resolved as in code. A package, or an alias of the doc
+  site (`@site/…`, `@theme/…`), gives no import;
+- what is inside an MDX comment (`{/* … */}`) is not read;
+- headings and links inside a component (`<TabItem>`) count when Markdown reads them as such: with a blank line
+  around them and no indentation of four spaces or more.
 
 ## Entry points
 

@@ -44,7 +44,7 @@ fn sections(source: &str) -> Vec<(String, Option<String>)> {
 #[test]
 fn knows_markdown_files_by_extension() {
     assert!(is_doc_file("README.md") && is_doc_file("docs/a.markdown") && is_doc_file("NOTES.MD"));
-    assert!(!is_doc_file("page.mdx") && !is_doc_file("index.html") && !is_doc_file("md"));
+    assert!(is_doc_file("page.mdx") && !is_doc_file("index.html") && !is_doc_file("md"));
 }
 
 #[test]
@@ -331,4 +331,130 @@ fn code_samples_in_a_doc_are_not_read_as_code() {
     assert!(!facts.hash.is_empty());
     // The oxc backend on its own leaves Markdown to the scanner.
     assert!(OxcExtractor::new(root.path()).extract(&repo(), "docs/arch.md", src).is_none());
+}
+
+fn mdx_repo() -> Files {
+    Files(
+        [
+            "docs/intro.mdx",
+            "docs/guide.mdx",
+            "docs/api.md",
+            "docs/_partial.mdx",
+            "src/components/Chart.tsx",
+            "src/components/index.ts",
+            "src/theme.ts",
+        ]
+        .into(),
+    )
+}
+
+#[test]
+fn an_mdx_file_gives_its_headings_and_links_like_any_markdown_file() {
+    let src = [
+        "---",
+        "title: Intro",
+        "---",
+        "",
+        "import Chart from '../src/components/Chart';",
+        "",
+        "# Intro",
+        "",
+        "<Chart data={[1, 2]} />",
+        "",
+        "<Tabs>",
+        "  <TabItem value=\"a\">",
+        "",
+        "## Inside a component",
+        "",
+        "See the [guide](./guide.mdx#start), the [API](api.md) and the [guide again](guide).",
+        "",
+        "  </TabItem>",
+        "</Tabs>",
+        "",
+        "export const meta = { level: 1 };",
+        "",
+        "## After {meta.level}",
+    ]
+    .join("\n");
+    let facts = doc_facts(&mdx_repo(), "docs/intro.mdx", &src);
+    let names: Vec<&str> = facts.symbols.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["intro", "inside-a-component", "after-metalevel"]);
+    let imports: Vec<&str> = facts.imports.iter().map(|i| i.to.as_str()).collect();
+    assert_eq!(imports, ["src/components/Chart.tsx", "docs/guide.mdx", "docs/api.md"]);
+}
+
+#[test]
+fn an_mdx_import_is_an_import_only_at_the_top_level_and_only_of_a_file_of_the_repo() {
+    let src = [
+        "import Chart from '../src/components/Chart'",
+        "import { a } from '../src/components'",
+        "import Partial from './_partial.mdx'",
+        "import Tabs from '@theme/Tabs'",
+        "import Logo from '@site/src/theme'",
+        "import React from 'react'",
+        "import Gone from './gone'",
+        "",
+        "export { theme } from '../src/theme'",
+        "",
+        "# Title",
+        "",
+        "To use it, write this in your page:",
+        "",
+        "```mdx",
+        "import Api from './api.md'",
+        "```",
+        "",
+        "> import Quoted from './guide.mdx'",
+        "",
+        "- import Listed from './guide.mdx'",
+        "",
+        "A sentence that says import Text from './guide.mdx' in its middle.",
+        "",
+        "<Partial />",
+    ]
+    .join("\n");
+    let facts = doc_facts(&mdx_repo(), "docs/intro.mdx", &src);
+    let imports: Vec<&str> = facts.imports.iter().map(|i| i.to.as_str()).collect();
+    assert_eq!(imports, ["src/components/Chart.tsx", "src/components/index.ts", "docs/_partial.mdx", "src/theme.ts"]);
+    // The same lines in a plain Markdown file are text.
+    assert_eq!(doc_facts(&mdx_repo(), "docs/intro.md", &src).imports, []);
+}
+
+#[test]
+fn what_is_inside_an_mdx_comment_is_not_read() {
+    let src = "# Title\n\n{/* [hidden](api.md) */}\n\n{/*\n## Not a heading\n\n[also hidden](guide.mdx)\n*/}\n\n## Real\n\n[shown](guide.mdx)\n";
+    let facts = doc_facts(&mdx_repo(), "docs/intro.mdx", src);
+    assert_eq!(facts.symbols.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["title", "real"]);
+    assert_eq!(facts.imports.iter().map(|i| i.to.as_str()).collect::<Vec<_>>(), ["docs/guide.mdx"]);
+    // Spans still point into the file as it is written.
+    let real = facts.symbols.iter().find(|s| s.name == "real").unwrap();
+    assert!(src[real.span.start..real.span.end].starts_with("## Real"));
+    // In a plain Markdown file `{/* … */}` is text, so its link is a link.
+    let md: Vec<String> = doc_facts(&mdx_repo(), "docs/x.md", src).imports.into_iter().map(|i| i.to).collect();
+    assert_eq!(md, ["docs/api.md", "docs/guide.mdx"]);
+}
+
+#[test]
+fn the_scanner_reads_mdx_as_a_doc_and_resolves_its_imports_like_code() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("docs")).unwrap();
+    std::fs::create_dir_all(root.path().join("src")).unwrap();
+    std::fs::write(root.path().join("src/Chart.jsx"), "export default function Chart() { return null }\n").unwrap();
+    let src = "import Chart from '../src/Chart'\n\n# Use\n\n```js\nimport x from 'left-pad'\n```\n";
+    std::fs::write(root.path().join("docs/use.mdx"), src).unwrap();
+    struct Disk(std::path::PathBuf);
+    impl RepoView for Disk {
+        fn exists(&self, path: &str) -> bool {
+            self.0.join(path).is_file()
+        }
+        fn text(&self, path: &str) -> Option<Rc<str>> {
+            std::fs::read_to_string(self.0.join(path)).ok().map(Rc::from)
+        }
+    }
+    let scanner = Scanner::new(root.path(), ["docs/use.mdx", "src/Chart.jsx"]);
+    let facts = scanner.extract(&Disk(root.path().to_path_buf()), "docs/use.mdx", src).unwrap();
+    // `.jsx` resolves through the repo's resolver; the package in the code sample is no import of the page.
+    assert_eq!(facts.imports.iter().map(|i| i.to.as_str()).collect::<Vec<_>>(), ["src/Chart.jsx"]);
+    assert_eq!(facts.symbols.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["docs/use.mdx#use"]);
+    assert!(OxcExtractor::new(root.path()).extract(&Disk(root.path().to_path_buf()), "docs/use.mdx", src).is_none());
 }
