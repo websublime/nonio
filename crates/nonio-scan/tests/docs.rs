@@ -458,3 +458,87 @@ fn the_scanner_reads_mdx_as_a_doc_and_resolves_its_imports_like_code() {
     assert_eq!(facts.symbols.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["docs/use.mdx#use"]);
     assert!(OxcExtractor::new(root.path()).extract(&Disk(root.path().to_path_buf()), "docs/use.mdx", src).is_none());
 }
+
+fn docusaurus(config: &'static str) -> Texts {
+    let files = [
+        "website/docs/intro.mdx",
+        "website/docs/guides/links.mdx",
+        "website/docs/guides/target.mdx",
+        "website/docs/index.mdx",
+        "website/blog/post.md",
+        "website/index.mdx",
+        "website/static/img/logo.png",
+        "website/src/components/Chart.tsx",
+        "website/src/data.json",
+        "website/img/logo.png",
+        // Outside the site.
+        "README.md",
+        "LICENSE",
+        "docs/intro.mdx",
+    ];
+    let mut all = vec![("website/docusaurus.config.ts", config)];
+    all.extend(files.map(|f| (f, "")));
+    Texts(all)
+}
+
+#[test]
+fn in_a_docusaurus_site_site_paths_are_read_from_the_site_s_folder() {
+    let repo = docusaurus("export default { title: 'x' }");
+    let src = [
+        "import Chart from '@site/src/components/Chart';",
+        "import data from '@site/src/data.json';",
+        "import Tabs from '@theme/Tabs';",
+        "import Gone from '@site/src/gone';",
+        "import Out from '@site/../README.md';",
+        "",
+        "[a](@site/docs/intro.mdx#x) [b](@site/blog/post.md) [gone](@site/docs/gone.mdx) [out](@site/../LICENSE)",
+    ]
+    .join("\n");
+    assert_eq!(
+        site_imports(&repo, "website/docs/guides/links.mdx", &src),
+        ["website/src/components/Chart.tsx", "website/src/data.json", "website/docs/intro.mdx", "website/blog/post.md"]
+    );
+    // Outside a Docusaurus site `@site` names nothing.
+    assert_eq!(site_imports(&repo, "docs/intro.mdx", &src), Vec::<String>::new());
+}
+
+#[test]
+fn a_docusaurus_link_from_the_root_to_a_markdown_file_needs_one_folder_that_has_it() {
+    let repo = docusaurus("export default {}");
+    // `/guides/target.mdx` is only under `website/docs` (the content root); `/docs/intro.mdx` only under `website`.
+    let src = "[a](/guides/target.mdx) [b](/docs/intro.mdx#top) [c](/blog/post.md)";
+    assert_eq!(
+        site_imports(&repo, "website/docs/guides/links.mdx", src),
+        ["website/docs/guides/target.mdx", "website/docs/intro.mdx", "website/blog/post.md"]
+    );
+    // `/index.mdx` is in `website/docs` and in `website`: which one depends on the content root. A page that is in
+    // neither, a route (`/docs/intro`) and a path out of the site: nothing. Not from the repo's root either.
+    let none = "[a](/index.mdx) [b](/gone.mdx) [c](/docs/intro) [d](/docs/) [e](/../docs/intro.mdx) [f](/README.md)";
+    assert_eq!(site_imports(&repo, "website/docs/guides/links.mdx", none), Vec::<String>::new());
+}
+
+#[test]
+fn a_docusaurus_link_from_the_root_to_another_file_is_in_the_static_folder() {
+    let repo = docusaurus("export default {}");
+    let src = "![logo](/img/logo.png) [license](/LICENSE) [gone](/img/gone.png)";
+    assert_eq!(site_imports(&repo, "website/docs/intro.mdx", src), ["website/static/img/logo.png"]);
+    // A config that names its static folders: the files don't say where `/img/logo.png` is.
+    let repo = docusaurus("export default { staticDirectories: ['public', dir] }");
+    assert_eq!(site_imports(&repo, "website/docs/intro.mdx", src), Vec::<String>::new());
+    assert_eq!(site_imports(&repo, "website/docs/intro.mdx", "[a](/docs/index.mdx)"), ["website/docs/index.mdx"]);
+}
+
+#[test]
+fn a_docusaurus_site_at_the_repo_s_root_still_reads_root_files_as_github_does() {
+    let repo = Texts(vec![
+        ("docusaurus.config.js", "module.exports = {}"),
+        ("README.md", ""),
+        ("LICENSE", ""),
+        ("docs/intro.md", ""),
+        ("static/img/logo.png", ""),
+        ("static/both.txt", ""),
+        ("both.txt", ""),
+    ]);
+    let src = "[l](/LICENSE) ![i](/img/logo.png) [d](/docs/intro.md) [x](/both.txt)";
+    assert_eq!(site_imports(&repo, "README.md", src), ["LICENSE", "static/img/logo.png", "docs/intro.md"]);
+}

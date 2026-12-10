@@ -121,8 +121,16 @@ proves:
   `/guide/` is `guide/index.md`; `/guide/api`, `/guide/api.md` and `/guide/api.html` are `guide/api.md` (or
   `guide/api/index.md`; nothing when both exist); what is no page is a file of the site as written or in its
   `public` folder (`/logo.svg`). A config that names `srcDir`, `rewrites` or `extends` puts pages somewhere the
-  files don't show, so links from the root prove nothing there. Other doc sites (Docusaurus, MkDocs) are not read
-  yet: outside a VitePress site, `/path` is a file from the repo's root, as GitHub reads it, or nothing.
+  files don't show, so links from the root prove nothing there.
+- **Docusaurus sites.** In a Docusaurus site (the nearest folder above the file with a `docusaurus.config.*`):
+  `@site/…` is that folder, in a link (`[intro](@site/docs/intro.mdx)`) and in an `.mdx` import
+  (`import Chart from '@site/src/components/Chart'`); a link from the root to a Markdown file
+  (`/guides/intro.mdx`) is read from the content root or the site's folder, and is an import when exactly one
+  folder between the file and the site's folder has it; a link from the root to any other file (`/img/logo.png`)
+  is in the site's `static` folder, unless the config names `staticDirectories`. A URL path (`/docs/intro`) is a
+  route, which depends on the config and on each page's front matter: it proves nothing.
+- Anywhere else (MkDocs and other doc sites are not read yet), `/path` is a file from the repo's root, as GitHub
+  reads it, or nothing.
 
 Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
 text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a
@@ -131,8 +139,8 @@ code sample. Front matter is skipped. HTML files are not read as docs yet.
 An `.mdx` file is read the same way, with what MDX adds:
 
 - its `import` and `export … from` lines, at the top level of the page, are imports of the repo files they resolve
-  to by relative path (`import Chart from '../src/Chart'`), resolved as in code. A package, or an alias of the doc
-  site (`@site/…`, `@theme/…`), gives no import;
+  to by relative path (`import Chart from '../src/Chart'`), resolved as in code. A package, or an alias other
+  than Docusaurus's `@site/…` (`@theme/…`), gives no import;
 - what is inside an MDX comment (`{/* … */}`) is not read;
 - headings and links inside a component (`<TabItem>`) count when Markdown reads them as such: with a blank line
   around them and no indentation of four spaces or more.

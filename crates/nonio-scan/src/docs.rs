@@ -67,7 +67,7 @@ pub fn doc_facts_with(repo: &dyn RepoView, path: &str, text: &str, resolve: Reso
             Event::Start(Tag::BlockQuote(_) | Tag::List(_)) => nested += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_)) => nested = nested.saturating_sub(1),
             Event::Start(Tag::Paragraph) if nested == 0 && masked.is_some() => {
-                for to in esm_imports(path, source, range, resolve) {
+                for to in esm_imports(repo, path, source, range, resolve) {
                     imports.insert(to);
                 }
             }
@@ -139,8 +139,14 @@ fn mask_mdx_comments(text: &str) -> String {
 
 /// The repo files an MDX file imports in the block at `range`, when that block is ESM: a top-level paragraph that
 /// starts a line with `import` or `export`, as MDX reads it. Only what resolves to a file of the repo counts: a
-/// package, or an alias of the doc site (`@site/…`, `@theme/…`), gives nothing.
-fn esm_imports(path: &str, source: &str, range: std::ops::Range<usize>, resolve: Resolve<'_>) -> Vec<String> {
+/// relative path, or `@site/…` in a Docusaurus site. A package or another alias (`@theme/…`) gives nothing.
+fn esm_imports(
+    repo: &dyn RepoView,
+    path: &str,
+    source: &str,
+    range: std::ops::Range<usize>,
+    resolve: Resolve<'_>,
+) -> Vec<String> {
     let at_line_start = range.start == 0 || source.as_bytes()[range.start - 1] == b'\n';
     let block = &source[range];
     if !at_line_start || !(block.starts_with("import ") || block.starts_with("import{") || block.starts_with("export "))
@@ -150,8 +156,16 @@ fn esm_imports(path: &str, source: &str, range: std::ops::Range<usize>, resolve:
     crate::record::module_record("esm.tsx", block)
         .specs
         .iter()
-        .filter(|s| is_relative(&s.spec))
-        .filter_map(|s| resolve(path, &s.spec))
+        .filter_map(|s| {
+            if is_relative(&s.spec) {
+                return resolve(path, &s.spec);
+            }
+            // `@site/x` is `x` in the folder of the Docusaurus site: resolved as if imported from a file there.
+            let rest = s.spec.strip_prefix("@site/").filter(|r| !r.split('/').any(|seg| seg == ".."))?;
+            let site = docusaurus_site(repo, path)?;
+            let inside = if site.dir.is_empty() { "site.mdx".to_string() } else { format!("{}/site.mdx", site.dir) };
+            resolve(&inside, &format!("./{rest}"))
+        })
         .filter(|to| !to.starts_with("vendor:") && to != path)
         .collect()
 }
@@ -206,6 +220,14 @@ fn linked_file(repo: &dyn RepoView, from: &str, dest: &str) -> Option<String> {
         if let Some(site) = vitepress_site(repo, from) {
             return site_page(repo, &site?, path);
         }
+        if let Some(site) = docusaurus_site(repo, from) {
+            return docusaurus_file(repo, &site, from, path);
+        }
+    }
+    // `@site/…` is Docusaurus's name for the site's folder.
+    if let Some(rest) = path.strip_prefix("@site/") {
+        let site = docusaurus_site(repo, from)?;
+        return in_folder(&site.dir, &percent_decode(rest)?).filter(|to| repo.exists(to));
     }
     let to = link_target(from, dest)?;
     if repo.exists(&to) {
@@ -221,6 +243,81 @@ fn linked_file(repo: &dyn RepoView, from: &str, dest: &str) -> Option<String> {
         ([page], false) => Some(page.clone()),
         _ => None,
     }
+}
+
+/// The config files Docusaurus reads, in the site's folder.
+const DOCUSAURUS_CONFIGS: [&str; 6] = [
+    "docusaurus.config.ts",
+    "docusaurus.config.mts",
+    "docusaurus.config.cts",
+    "docusaurus.config.js",
+    "docusaurus.config.mjs",
+    "docusaurus.config.cjs",
+];
+
+/// A Docusaurus site: the folder of its `docusaurus.config.*` (`""` for the repo root).
+struct Docusaurus {
+    dir: String,
+    /// Its static files are in `static/`: the config can be read and doesn't name `staticDirectories`.
+    static_folder: bool,
+}
+
+/// The Docusaurus site the file is in: the nearest folder above it with a `docusaurus.config.*`.
+fn docusaurus_site(repo: &dyn RepoView, from: &str) -> Option<Docusaurus> {
+    let mut dir = dirname(from);
+    loop {
+        let at = |name: &str| if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") };
+        if let Some(config) = DOCUSAURUS_CONFIGS.iter().map(|c| at(c)).find(|c| repo.exists(c)) {
+            let static_folder = repo.text(&config).is_some_and(|text| !names(&text, "staticDirectories"));
+            return Some(Docusaurus { dir: dir.to_string(), static_folder });
+        }
+        if dir.is_empty() {
+            return None;
+        }
+        dir = dirname(dir);
+    }
+}
+
+/// `rest` inside `folder`, as a repo path; `None` when it would leave the folder.
+fn in_folder(folder: &str, rest: &str) -> Option<String> {
+    if rest.contains('\\') || rest.split('/').any(|seg| seg == "..") {
+        return None;
+    }
+    normalize_path(&format!("{folder}/{rest}")).filter(|p| !p.is_empty())
+}
+
+/// The file a link that starts with `/` leads to in a Docusaurus site, where the files alone can say:
+///
+/// - a path to a Markdown file (`/guide/intro.mdx`) is read from the content root or the site's folder. The content
+///   root is some folder between the file and the site's folder, so the link is a fact when exactly one of those
+///   folders has the file;
+/// - any other path to a file (`/img/logo.png`) is in the site's `static` folder, unless the config names other
+///   static folders.
+///
+/// A URL path (`/docs/intro`) is a route, which depends on the site's config and each page's front matter: nothing.
+fn docusaurus_file(repo: &dyn RepoView, site: &Docusaurus, from: &str, path: &str) -> Option<String> {
+    let rest = percent_decode(path)?;
+    let rest = rest.trim_start_matches('/');
+    let mut found: IndexSet<String> = IndexSet::new();
+    if is_doc_file(rest) {
+        let mut dir = dirname(from);
+        loop {
+            found.extend(in_folder(dir, rest).filter(|p| repo.exists(p)));
+            if dir == site.dir || dir.is_empty() {
+                break;
+            }
+            dir = dirname(dir);
+        }
+    } else {
+        if site.static_folder {
+            found.extend(in_folder(&site.dir, &format!("static/{rest}")).filter(|p| repo.exists(p)));
+        }
+        // A site at the repo's root: GitHub reads the same link from that root.
+        if site.dir.is_empty() {
+            found.extend(in_folder("", rest).filter(|p| repo.exists(p)));
+        }
+    }
+    (found.len() == 1).then(|| found.swap_remove_index(0)).flatten()
 }
 
 /// The config files VitePress reads, in the `.vitepress` folder of the site's root.
@@ -247,11 +344,14 @@ fn vitepress_site(repo: &dyn RepoView, from: &str) -> Option<Option<String>> {
 
 /// Whether a VitePress config names an option that puts pages somewhere other than where their files are.
 fn moves_pages(config: &str) -> bool {
-    ["srcDir", "rewrites", "extends"].iter().any(|word| {
-        config.match_indices(word).any(|(i, _)| {
-            let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-            !config[..i].ends_with(ident) && !config[i + word.len()..].starts_with(ident)
-        })
+    ["srcDir", "rewrites", "extends"].iter().any(|word| names(config, word))
+}
+
+/// Whether `config` has `word` as a whole name.
+fn names(config: &str, word: &str) -> bool {
+    config.match_indices(word).any(|(i, _)| {
+        let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+        !config[..i].ends_with(ident) && !config[i + word.len()..].starts_with(ident)
     })
 }
 
