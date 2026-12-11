@@ -620,7 +620,40 @@ async fn draws_the_docs_only_when_the_call_asks_for_them() {
     assert!(with.contains("Aim for 6–8 boxes"));
     assert!(with.contains("  - docs/guide.md: guide"), "{with}");
     assert!(with.contains("links to: src/server/routes.ts"));
+
+    // The agent left the flag out, but the question itself is about the docs: the hosts-test question of step 6b.
+    let asked = "What do the docs say about converting, and which code do they point to?";
+    let inferred = s.call("nonio_map", json!({ "question": asked, "repo": root })).await;
+    let inferred = whole_request(&s, &inferred).await;
+    assert!(inferred.contains("This map draws the documentation next to the code"), "{inferred}");
+    assert!(inferred.contains("  - docs/guide.md: guide"), "{inferred}");
+    // `docs: false` is the agent saying no.
+    let off = s.call("nonio_map", json!({ "question": asked, "repo": root, "docs": false })).await;
+    let off = whole_request(&s, &off).await;
+    assert!(!off.contains("This map draws the documentation"), "{off}");
     s.close().await;
+}
+
+#[test]
+fn knows_a_question_about_the_docs_by_its_words() {
+    use nonio_server::channel::asks_about_docs;
+    for q in [
+        "What do the docs say about orders and payments, and which code do they point to?",
+        "Is the README still right about the scanner?",
+        "Which code does the documentation of payments link to?",
+        "O que diz a documentação sobre pagamentos?",
+        "Is cancel documented?",
+    ] {
+        assert!(asks_about_docs(q), "{q}");
+    }
+    for q in [
+        "How does the Pay button reach the backend?",
+        "Which code does the guide point to?",
+        "How does the doctor's page load a document?",
+        "Where is docsRoute used?",
+    ] {
+        assert!(!asks_about_docs(q), "{q}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

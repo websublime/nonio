@@ -616,6 +616,9 @@ impl Channel {
                     Scope::Docs
                 } else if args.get("inventory").and_then(Value::as_bool) == Some(true) {
                     Scope::Inventory
+                } else if args.get("docs").is_none() && asks_about_docs(&question) {
+                    // The agent left the flag out, but the person's own words are about the docs.
+                    Scope::Docs
                 } else {
                     Scope::Answer
                 };
@@ -1112,4 +1115,13 @@ impl ServerHandler for Channel {
         };
         Ok(r.into())
     }
+}
+
+/// Whether the person's question names the documentation ("what do the docs say…", "is the README right?"). A
+/// question that does gets the docs rules and the docs head start even when the agent left `docs` out of the call;
+/// `docs: false` in the call still turns them off. This only chooses what the agent is told: what is a fact is
+/// still decided by the checker.
+pub fn asks_about_docs(question: &str) -> bool {
+    const WORDS: [&str; 7] = ["doc", "docs", "documentation", "documented", "readme", "documentação", "documentacao"];
+    question.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|word| WORDS.contains(&word))
 }
