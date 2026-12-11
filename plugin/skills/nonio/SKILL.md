@@ -34,15 +34,15 @@ the map does the explaining. `nonio_open` opens saved maps (they live in `.nonio
 ## When there is no `nonio_map` tool
 
 The plugin is installed but nonio's server didn't start. The plugin starts it with Node: an installed `nonio` of the
-plugin's version if there is one, else `npx -y @websublime/nonio@0.1.9 mcp`, which needs npm too (the server itself is
+plugin's version if there is one, else `npx -y @websublime/nonio@0.1.10 mcp`, which needs npm too (the server itself is
 a native binary inside the npm package).
 
 1. Run `node --version` and `npx --version`. If either is missing, say so in a sentence and offer to install Node
    with what the machine already uses (a version manager, Homebrew, winget). Do it only if the person agrees, and
    avoid anything that asks for an administrator password.
-2. Run `npx -y @websublime/nonio@0.1.9 --version`. The first run downloads the package, and an agent may give up
+2. Run `npx -y @websublime/nonio@0.1.10 --version`. The first run downloads the package, and an agent may give up
    waiting for a slow first start. If it prints `nonio` and a version, offer to install it once with
-   `npm i -g @websublime/nonio@0.1.9`, so the plugin no longer depends on npx. Then tell the person to restart nonio's
+   `npm i -g @websublime/nonio@0.1.10`, so the plugin no longer depends on npx. Then tell the person to restart nonio's
    MCP server in their agent (or reload the window), and ask again.
 3. If it fails with `E404`, `E401` or `E403` for `@websublime/nonio`, npm can't reach the registry that holds nonio.
    Inside a company that is usually the internal registry: the person's npm configuration needs a line such as
