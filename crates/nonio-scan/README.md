@@ -74,8 +74,8 @@ Tested in `tests/vue.rs`, which ports the Q11 spike harness and its 16 expectati
 
 - The `nonio-core` tests run the checker on facts from this crate and assert, file by file, that they equal the
   recorded facts (`crates/nonio-core/tests/common/mod.rs`, `Oxc`).
-- `tests/` covers extraction, imports, resolution, tables and Markdown docs (`extract`, `imports`, `resolve`, `tables`,
-  `docs`).
+- `tests/` covers extraction, imports, resolution, tables, Markdown docs and HTML pages (`extract`, `imports`, `resolve`,
+  `tables`, `docs`, `html`).
 - `examples/dump_facts.rs` prints the facts of any set of files as JSON.
 
 ## Design choices

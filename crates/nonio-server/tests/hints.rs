@@ -85,6 +85,24 @@ fn a_map_that_draws_the_docs_gets_their_sections_and_links() {
 }
 
 #[test]
+fn a_static_html_page_is_listed_with_the_docs_and_a_template_is_not() {
+    let root = with_docs();
+    fs::create_dir_all(root.path().join("site")).unwrap();
+    fs::write(
+        root.path().join("site/index.html"),
+        "<h1 id=\"home\">Home</h1>\n<a href=\"../docs/guide.md\">guide</a>\n<h2>Getting started</h2>\n",
+    )
+    .unwrap();
+    fs::write(root.path().join("site/list.html"), "<h1>{{ title }}</h1>\n<a href=\"../docs/guide.md\">guide</a>\n")
+        .unwrap();
+    let text = head_start_for(root.path(), Scope::Docs).text;
+    assert!(text.contains("  - site/index.html: home, getting-started\n      links to: docs/guide.md"), "{text}");
+    assert!(!text.contains("site/list.html"));
+    // Without the flag, the head start is the one any map gets.
+    assert!(!head_start(root.path()).text.contains("site/index.html"));
+}
+
+#[test]
 fn a_section_the_doc_does_not_have_is_answered_with_the_ones_it_has() {
     let root = with_docs();
     let h = head_start(root.path());

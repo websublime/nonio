@@ -15,20 +15,29 @@ use nonio_facts::{FileFacts, ImportFact, RepoView, Span, SymbolFact, SymbolKind}
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::hash::{hash_text, squash};
+use crate::html::is_html_file;
 use crate::resolve::{dirname, is_relative, normalize_path, resolve_specifier};
 
 /// The extensions read as Markdown; `.mdx` is Markdown with imports and JSX.
 pub const DOC_EXTENSIONS: [&str; 3] = [".md", ".markdown", ".mdx"];
 
+/// A file read for its sections and links: Markdown, or a static HTML page ([`crate::html`]).
 pub fn is_doc_file(path: &str) -> bool {
+    is_markdown(path) || is_html_file(path)
+}
+
+fn is_markdown(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     DOC_EXTENSIONS.iter().any(|e| lower.ends_with(e))
 }
 
-struct Heading {
-    level: u8,
-    text: String,
-    start: usize,
+/// A heading as it was read: where it starts, its level (1 to 6) and its text.
+pub(crate) struct Heading {
+    pub level: u8,
+    pub text: String,
+    pub start: usize,
+    /// The anchor the page itself gives the heading (an HTML `id`); without one, the anchor is made from the text.
+    pub id: Option<String>,
 }
 
 fn is_mdx(path: &str) -> bool {
@@ -72,7 +81,7 @@ pub fn doc_facts_with(repo: &dyn RepoView, path: &str, text: &str, resolve: Reso
                 }
             }
             Event::Start(Tag::Heading { level, .. }) => {
-                open = Some(Heading { level: depth(level), text: String::new(), start: range.start });
+                open = Some(Heading { level: depth(level), text: String::new(), start: range.start, id: None });
             }
             Event::End(TagEnd::Heading(_)) => headings.extend(open.take()),
             Event::Text(t) | Event::Code(t) => {
@@ -89,14 +98,29 @@ pub fn doc_facts_with(repo: &dyn RepoView, path: &str, text: &str, resolve: Reso
         }
     }
 
+    FileFacts {
+        hash: hash_text(text),
+        imports: imports.into_iter().map(|to| ImportFact { to, type_only: false }).collect(),
+        symbols: sections(path, text, &headings),
+        ..FileFacts::empty(path)
+    }
+}
+
+/// The headings of `text` as sections: each runs to the next heading of its level or above, and its parent is the
+/// heading above it.
+pub(crate) fn sections(path: &str, text: &str, headings: &[Heading]) -> Vec<SymbolFact> {
     let mut symbols: Vec<SymbolFact> = Vec::new();
     let mut taken: IndexSet<String> = IndexSet::new();
     // The headings above the current one, as (level, id).
     let mut above: Vec<(u8, String)> = Vec::new();
     for (i, h) in headings.iter().enumerate() {
         above.retain(|(level, _)| *level < h.level);
-        let Some(name) = anchor(&h.text, &mut taken) else { continue };
-        let end = headings[i + 1..].iter().find(|n| n.level <= h.level).map_or(source.len(), |n| n.start);
+        let base = match &h.id {
+            Some(id) => id.clone(),
+            None => slug(&h.text),
+        };
+        let Some(name) = unique(base, &mut taken) else { continue };
+        let end = headings[i + 1..].iter().find(|n| n.level <= h.level).map_or(text.len(), |n| n.start);
         let id = format!("{path}#{name}");
         symbols.push(SymbolFact {
             id: id.clone(),
@@ -111,13 +135,7 @@ pub fn doc_facts_with(repo: &dyn RepoView, path: &str, text: &str, resolve: Reso
         });
         above.push((h.level, id));
     }
-
-    FileFacts {
-        hash: hash_text(text),
-        imports: imports.into_iter().map(|to| ImportFact { to, type_only: false }).collect(),
-        symbols,
-        ..FileFacts::empty(path)
-    }
+    symbols
 }
 
 /// `{/* … */}` blanked, byte for byte (line breaks kept). An unclosed one is left as it is.
@@ -182,10 +200,9 @@ fn depth(level: HeadingLevel) -> u8 {
 }
 
 /// The anchor GitHub gives a heading: lower case, letters, digits, `-` and `_` kept, spaces to `-`, the rest
-/// dropped; a repeated anchor gets `-1`, `-2`, …. `None` for a heading with nothing left (only punctuation or emoji).
-fn anchor(text: &str, taken: &mut IndexSet<String>) -> Option<String> {
-    let base: String = text
-        .trim()
+/// dropped. Empty for a heading with nothing left (only punctuation or emoji).
+fn slug(text: &str) -> String {
+    text.trim()
         .chars()
         .flat_map(char::to_lowercase)
         .filter_map(|c| match c {
@@ -194,7 +211,11 @@ fn anchor(text: &str, taken: &mut IndexSet<String>) -> Option<String> {
             c if c.is_alphanumeric() => Some(c),
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+/// `base` as a name no earlier heading of the file has: a repeated one gets `-1`, `-2`, …. `None` when it is empty.
+fn unique(base: String, taken: &mut IndexSet<String>) -> Option<String> {
     if base.is_empty() {
         return None;
     }
@@ -299,7 +320,7 @@ fn docusaurus_file(repo: &dyn RepoView, site: &Docusaurus, from: &str, path: &st
     let rest = percent_decode(path)?;
     let rest = rest.trim_start_matches('/');
     let mut found: IndexSet<String> = IndexSet::new();
-    if is_doc_file(rest) {
+    if is_markdown(rest) {
         let mut dir = dirname(from);
         loop {
             found.extend(in_folder(dir, rest).filter(|p| repo.exists(p)));
@@ -370,7 +391,7 @@ fn site_page(repo: &dyn RepoView, site: &str, path: &str) -> Option<String> {
     if rest.is_empty() || rest.ends_with('/') {
         return found(format!("{rest}index.md"));
     }
-    if is_doc_file(rest) {
+    if is_markdown(rest) {
         return found(rest.to_string());
     }
     if let Some(page) = rest.strip_suffix(".html") {
@@ -386,7 +407,7 @@ fn site_page(repo: &dyn RepoView, site: &str, path: &str) -> Option<String> {
 /// The repo path a link destination names, when it is written as a path: relative to the file's folder, or from the
 /// repo root when it starts with `/` (as GitHub and GitLab read it). The `#anchor` and `?query` are dropped. `None`
 /// for a URL with a scheme or a host, an anchor of the same page, or a path that leaves the repo.
-fn link_target(from: &str, dest: &str) -> Option<String> {
+pub(crate) fn link_target(from: &str, dest: &str) -> Option<String> {
     let dest = dest.split(['#', '?']).next().unwrap_or("").trim();
     if dest.is_empty() || dest.starts_with("//") || dest.contains('\\') || has_scheme(dest) {
         return None;

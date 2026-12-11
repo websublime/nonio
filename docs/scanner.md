@@ -16,6 +16,7 @@ when something isn't literal text, or could be read two ways, it gives no fact r
 | `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml` | YAML | Services |
 | `application.{yml,yaml,properties}`, `bootstrap.*` | YAML and properties | Spring Boot settings |
 | `.md`, `.markdown`, `.mdx` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports; in `.mdx`, its `import` lines too |
+| `.html`, `.htm` | nonio's own tag reader (D35) | Static pages only: headings as symbols (sections), relative URLs to files of the repo as imports |
 | `.go` | none yet | No facts; claims there are checked by their text |
 
 Symbol ids are `<path>#<name>`: `src/orders.ts#createOrder`, `OrderList.vue#refresh`,
@@ -134,7 +135,7 @@ proves:
 
 Nothing else is a fact: a link to a site, to a folder or to a file that isn't there; a path or a name written in the
 text or in code (`` `src/scan.ts` ``, `check()`), which would be a link by name alone; raw HTML; anything inside a
-code sample. Front matter is skipped. HTML files are not read as docs yet.
+code sample. Front matter is skipped.
 
 An `.mdx` file is read the same way, with what MDX adds:
 
@@ -144,6 +145,25 @@ An `.mdx` file is read the same way, with what MDX adds:
 - what is inside an MDX comment (`{/* … */}`) is not read;
 - headings and links inside a component (`<TabItem>`) count when Markdown reads them as such: with a blank line
   around them and no indentation of four spaces or more.
+
+### HTML pages
+
+A static HTML page (`.html`, `.htm`) gives the same two kinds of fact:
+
+- **Sections.** Each heading, `<h1>` to `<h6>`, is a symbol. Its name is the heading's own `id` when it has one,
+  since that is the anchor the page answers to (`<h2 id="install">` in `site/guide.html` is
+  `site/guide.html#install`), and else the anchor made from its text as for a Markdown heading. A heading with no
+  text and no `id`, or one that never closes, is not a section.
+- **Links.** A relative URL that names a file of the repo is an import of that file: `href` of `<a>`, `<area>` and
+  `<link>`, `src` of `<img>`, `<script>`, `<iframe>`, `<source>`, `<video>` and `<audio>`. So a page imports the
+  pages it links to, its images, its stylesheets and its scripts. The `#anchor` and the `?query` are not checked.
+
+Only a page whose text is what the browser gets is read. A file with template syntax anywhere in it (`{{`, `{%`,
+`<%`, `<?php`, `<?=`) is a template a program fills in (Angular, Vue, Jinja, Django, ERB, EJS, PHP…): where its
+links lead is decided when it is served, so it gives no sections and no imports. Nor is any of these a fact: a URL
+from the site's root (`/guide/`), since which folder of the repo is the site's root isn't known; any URL of a page
+with `<base href>`; a link to a folder (`api/` for `api/index.html`); what is inside a comment, a `<script>`, a
+`<style>`, a `<textarea>` or the `<title>`.
 
 ## Entry points
 
@@ -179,8 +199,8 @@ nothing.
 
 Before the agent reads anything, nonio gives it what a quick scan of the facts already knows: ways in, routes,
 which requests hit which routes, which tables are written, and for a map of a change, which files and functions
-differ from the commit. A map that draws the docs (`docs: true`) also gets each Markdown file's sections and the
-files it links to. The agent spends its reading on the question instead of on finding the edges.
+differ from the commit. A map that draws the docs (`docs: true`) also gets the sections of each Markdown file and
+static HTML page, and the files it links to. The agent spends its reading on the question instead of on finding the edges.
 
 ## Seeing the facts
 
