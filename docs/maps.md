@@ -77,7 +77,8 @@ rules are the original's.
 ## The docs next to the code
 
 "What do the docs say about payments, and which code do they point to?", "How do the pages of the guide link to each
-other?". The agent passes `docs: true` to `nonio_map`. Sections of Markdown files and of static HTML pages become boxes (`symbol`
+other?". The agent passes `docs: true` to `nonio_map`; when it leaves the flag out and the
+question itself names the docs ("docs", "documentation", "README", "documented"), nonio takes it as set. Sections of Markdown files and of static HTML pages become boxes (`symbol`
 `docs/guide.md#install`, the anchor as GitHub writes it, or the heading's `id` in an HTML page), and a link from a doc to another doc or to a code file is an
 `imports` arrow the checker confirms from the link itself (D35). So a doc that links to a file that is gone shows as
 an unconfirmed arrow, and on a map of a change a section shows as changed when its text is.
