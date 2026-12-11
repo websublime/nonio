@@ -157,11 +157,11 @@ pub fn tools_for(host: &HostProfile) -> Vec<Tool> {
     };
     let chat = !host.wake;
     let map_description = if !chat {
-        "Make a checked map that answers a question about how this codebase works, and open it in the person's browser. Returns the first piece of work for you to do.".to_string()
+        "Make a checked map that answers a question about how this codebase works, or about what its docs say and which code they point to, and open it in the person's browser. Returns the first piece of work for you to do.".to_string()
     } else if host.inline_browser {
-        "Make a checked map that answers a question about how this codebase works. Returns the map page's link to give the person (open it in your built-in browser if you have one) and the first piece of work for you to do.".to_string()
+        "Make a checked map that answers a question about how this codebase works, or about what its docs say and which code they point to. Returns the map page's link to give the person (open it in your built-in browser if you have one) and the first piece of work for you to do.".to_string()
     } else {
-        "Make a checked map that answers a question about how this codebase works, and open it in the person's browser. Returns the map page's link to give the person and the first piece of work for you to do.".to_string()
+        "Make a checked map that answers a question about how this codebase works, or about what its docs say and which code they point to, and open it in the person's browser. Returns the map page's link to give the person and the first piece of work for you to do.".to_string()
     };
     let mut defs = vec![
         ToolDef {

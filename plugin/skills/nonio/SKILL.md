@@ -1,6 +1,6 @@
 ---
 name: nonio
-description: Draw a checked, interactive map that answers how something in this codebase works ("what happens when a user signs up?", "how does this page reach the API?", "what did the last commit change?"). Use when the user wants to understand a flow across files, asks how parts connect, what someone goes through in the app, how a change would look before it is made, or asks for a map, diagram or walkthrough of the code. Every box and arrow on the map is checked against the code.
+description: Draw a checked, interactive map that answers how something in this codebase works ("what happens when a user signs up?", "how does this page reach the API?", "what did the last commit change?"). Use when the user wants to understand a flow across files, asks how parts connect, what someone goes through in the app, how a change would look before it is made, asks what the documentation says and which code it points to ("what do the docs say about payments?"), or asks for a map, diagram or walkthrough of the code. Every box and arrow on the map is checked against the code.
 ---
 
 # nonio
@@ -19,6 +19,10 @@ or an arrow and ask about it, and approve fixes that nonio applies and checks ag
   as it is, with the proposal drawn on top.
 - The user asks what a change did ("what did you just change?", "what did the last commit do?").
 - The user asks what someone sees or goes through in the app (a user journey).
+- The user asks about the documentation: what the docs say about something, how the pages link to each other, or
+  which code a doc points to ("what do the docs say about orders, and which code do they point to?"). nonio checks
+  each link of a doc against the repo, so a doc that points to code that is gone shows on the map. Call `nonio_map`
+  with `docs: true`; don't answer by reading the docs yourself.
 - The user asks for a map, diagram, graph or walkthrough of part of the code.
 
 Don't use it for a question about a single line or function; answer that directly.
