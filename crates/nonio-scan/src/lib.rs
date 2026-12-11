@@ -25,6 +25,7 @@ mod extract;
 mod fallback;
 mod graph;
 mod hash;
+mod html;
 mod java_http;
 mod re;
 mod record;
@@ -49,6 +50,7 @@ pub use extract::{extract_facts, ExtractContext, RoutePattern};
 pub use fallback::strip_comments;
 pub use graph::{graph_facts, is_graph_file, GraphExtractor, GRAPH_EXTENSIONS};
 pub use hash::{hash_text, squash};
+pub use html::{html_facts, is_html_file, HTML_EXTENSIONS};
 pub use record::{module_record, ExportTarget, ModuleRecord};
 pub use resolve::{normalize_path, package_name, resolve_path, resolve_specifier, workspace_dirs, RepoResolver};
 pub use routes::normalize_route_path;
@@ -65,13 +67,14 @@ pub fn is_code_file(path: &str) -> bool {
     CODE_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// Files another backend reads: Java, Kotlin and Python ([`GraphExtractor`]), Markdown ([`doc_facts`]), and Go.
+/// Files another backend reads: Java, Kotlin and Python ([`GraphExtractor`]), Markdown ([`doc_facts`]), HTML
+/// ([`html_facts`]), and Go.
 fn other_backend(path: &str) -> bool {
     is_graph_file(path) || is_doc_file(path) || path.ends_with(".go")
 }
 
 /// Facts for TS/JS files (and `.sql` schemas) of one repo, read with oxc. Java, Kotlin, Python and Go files get
-/// `None` (another backend reads them), and so do Markdown files; any other file is read as TS/JS and, when it doesn't parse, through the
+/// `None` (another backend reads them), and so do Markdown and HTML files; any other file is read as TS/JS and, when it doesn't parse, through the
 /// regex fallback.
 ///
 /// Module resolution reads the repo on disk at `root` (tsconfig, package.json, workspaces), as it does for
@@ -216,6 +219,9 @@ impl Extractor for Scanner {
         if config::is_spring_config(path) {
             let spring = config::spring_config(path, source);
             return Some(FileFacts { hash: hash::hash_text(source), spring, ..FileFacts::empty(path) });
+        }
+        if is_html_file(path) {
+            return Some(html_facts(repo, path, source));
         }
         if is_doc_file(path) {
             let resolve = |from: &str, spec: &str| self.oxc.resolve_from(repo, from, spec);

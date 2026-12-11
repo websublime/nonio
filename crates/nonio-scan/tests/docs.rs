@@ -44,7 +44,7 @@ fn sections(source: &str) -> Vec<(String, Option<String>)> {
 #[test]
 fn knows_markdown_files_by_extension() {
     assert!(is_doc_file("README.md") && is_doc_file("docs/a.markdown") && is_doc_file("NOTES.MD"));
-    assert!(is_doc_file("page.mdx") && !is_doc_file("index.html") && !is_doc_file("md"));
+    assert!(is_doc_file("page.mdx") && !is_doc_file("page.txt") && !is_doc_file("md"));
 }
 
 #[test]

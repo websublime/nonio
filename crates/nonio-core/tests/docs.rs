@@ -141,3 +141,34 @@ fn on_a_map_of_a_change_a_section_is_changed_when_its_text_is() {
     assert_eq!(kind("arch"), Some(ChangeKind::Changed), "a section changes with the sections under it");
     assert_eq!(kind("guide"), None);
 }
+
+#[test]
+fn a_static_html_page_is_a_doc_and_a_template_is_not() {
+    let dir = repo();
+    std::fs::create_dir_all(dir.path().join("site")).unwrap();
+    write(
+        dir.path(),
+        "site/index.html",
+        "<h1 id=\"start\">Start</h1>\n<p>Read the <a href=\"../docs/arch.md\">architecture</a>.</p>\n<script src=\"../src/scan.ts\"></script>\n",
+    );
+    write(dir.path(), "site/list.html", "<h1>{{ title }}</h1>\n<a href=\"../docs/arch.md\">architecture</a>\n");
+    let m = map(|m| {
+        let nodes = m["nodes"].as_array_mut().unwrap();
+        nodes.push(node("start", Some("site/index.html#start"), "site/index.html", 1, "<h1 id=\"start\">Start</h1>"));
+        nodes.push(node("list", None, "site/list.html", 1, "<h1>{{ title }}</h1>"));
+        let edges = m["edges"].as_array_mut().unwrap();
+        edges.push(edge("start-contract", "start", "contract", "site/index.html", 2, "<a href=\"../docs/arch.md\">"));
+        edges.push(edge("start-scan", "start", "scan", "site/index.html", 3, "<script src=\"../src/scan.ts\">"));
+        edges.push(edge("list-contract", "list", "contract", "site/list.html", 2, "<a href=\"../docs/arch.md\">"));
+    });
+    let files = ["docs/guide.md", "docs/arch.md", "src/scan.ts", "src/check.ts", "site/index.html", "site/list.html"];
+    let scanner = nonio_scan::Scanner::new(dir.path(), files);
+    let r = nonio_core::check(&load(&m), dir.path(), &scanner, &nonio_core::CheckOptions::default()).unwrap();
+    assert_eq!(r.nodes["start"].status, Status::Confirmed, "{:?}", r.nodes["start"].reasons);
+    for id in ["start-contract", "start-scan"] {
+        assert_eq!((r.edges[id].status, r.edges[id].proof), (Status::Confirmed, Some(Proof::Fact)), "{id}");
+    }
+    // The template's link is written in it, but where it leads is decided when the page is served.
+    assert_eq!(r.edges["list-contract"].status, Status::Unconfirmed);
+    assert_eq!(r.edges["list-contract"].reasons, ["site/list.html doesn't import docs/arch.md"]);
+}
