@@ -11,6 +11,10 @@ The `nonio` binary runs as an MCP server (`nonio mcp`) inside Cursor, Claude Cod
 map viewer built in. It draws C4 context and container maps and exports them as Structurizr DSL or Mermaid C4
 (`nonio export`), and a map can read several repos at once (`.nonio/roots.json`, `nonio roots`).
 
+<p align="center">
+  <img src="docs/assets/viewer/nonio-graph-claude.png" alt="A nonio map in the viewer: areas for the docs, the shop website and the shop server, with checked boxes and labelled arrows" width="100%">
+</p>
+
 **Documentation:** [docs/](docs/README.md): [getting started](docs/getting-started.md), [hosts](docs/hosts.md),
 [maps](docs/maps.md), [the checker](docs/checker.md), [the scanner](docs/scanner.md), [MCP tools](docs/mcp-tools.md),
 [command line](docs/cli.md).
