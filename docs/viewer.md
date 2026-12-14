@@ -10,7 +10,13 @@ one (Codex).
 Lists the maps already made in this repo, with a box to ask for a new one. Where questions are asked in the agent's
 chat (every host but Claude Code), the box says to ask there instead.
 
+While a map is being made, the page shows the question and the steps done so far.
+
+![The page while a map is being made in Claude Code: the question and the steps done so far](assets/viewer/nonio-loading-claude.png)
+
 ## A map
+
+![A map of what the docs say about orders and payments: areas, checked boxes and labelled arrows, with "Every part is in the code" above](assets/viewer/nonio-graph-claude.png)
 
 Areas hold boxes; labelled arrows connect them. Above the map, a line says what the check found, and no more than it
 found:
@@ -60,6 +66,8 @@ drag in it to move, scroll on it to zoom.
 The way into a map. A bubble beside the boxes each stop lights up, with the stop's text and the buttons to move on.
 The button glows until you've taken it once.
 
+![The first stop of a walkthrough: its text in a bubble, and the boxes and arrows it is about lit up](assets/viewer/nonio-walkthrough-claude.png)
+
 ## Selecting
 
 Click a box or an arrow to select it (Shift-click adds). With the keyboard, Tab moves from box to box and then from
@@ -81,6 +89,8 @@ What you select rides along with your question as chips, and so does the walkthr
 - **Every other host:** the box says to ask in the agent's chat beside the page. The page tells nonio what you
   selected, so the agent's answer is about it, and it still lights up on the map. See
   [Hosts](hosts.md#what-differs-between-hosts) for why (D10).
+
+![A question about a selected box in Claude Code: the answer in the panel beside the map, with the code it relies on and the boxes lit up](assets/viewer/nonio-chat-claude.png)
 
 The panel is the conversation about the map: each question, the reply, and what came with it:
 
