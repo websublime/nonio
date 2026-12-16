@@ -17,7 +17,7 @@ when something isn't literal text, or could be read two ways, it gives no fact r
 | `application.{yml,yaml,properties}`, `bootstrap.*` | YAML and properties | Spring Boot settings |
 | `.md`, `.markdown`, `.mdx` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports; in `.mdx`, its `import` lines too |
 | `.html`, `.htm` | nonio's own tag reader (D35) | Static pages only: headings as symbols (sections), relative URLs to files of the repo as imports |
-| `.go` | none yet | No facts; claims there are checked by their text |
+| `.go` | `code2graph` for symbols and scopes; imports and calls resolved by nonio from the syntax tree and `go.mod` (D38) | Symbols, calls, imports, `func main` of a `package main` as an entry |
 
 Symbol ids are `<path>#<name>`: `src/orders.ts#createOrder`, `OrderList.vue#refresh`,
 `OrderService.java#OrderService.create`, `main.py#get_user`, `docs/guide.md#getting-started`. Imports are repo files,
@@ -39,6 +39,15 @@ skips minified files and files over 500,000 UTF-16 units.
   constructor properties, typed locals and parameters, `new X(…)`). Measured: 0 wrong in 216 hand-checked calls over
   five public repos ([Q10](spikes/q10-code2graph.md)). Known gaps: chained calls (`a().b()`), receivers inside
   `apply {}`/`with {}`, inherited fields, `self.x` in Python, Java overloads after the first.
+- **Go:** every call is resolved by nonio the way the compiler would, from what the code writes. `f()` is the
+  function of the same package (same folder and `package` clause); `pkg.F()` follows the import path to a folder of
+  the repo through the `module` line of its `go.mod` files; `x.M()` is the method of the type written for `x` (a
+  parameter or receiver, a `var` with a type, a local bound to `&T{}`, `new(T)`, a conversion, an assertion or a
+  call whose result type is written), also through struct fields (`s.repo.Save()`) and embedded types. Measured
+  against the Go type checker on seven public repos: 14,154 calls, none to a wrong function, 88% to 100% of the
+  static calls between functions of the repo found. Left out on purpose: a name with one definition per operating system or build tag,
+  methods of interfaces, package-level variables as receivers, range variables, generic type parameters. Local
+  names are read from the syntax tree in every way Go declares one, so a local never links to a package name.
 - **Vue templates:** with `<script setup>`, the template's names resolve against the script; a handler given by
   reference (`@click="refresh"`) counts as a call. Options API templates give no calls rather than calls linked by
   name. Details in [`crates/nonio-scan/README.md`](../crates/nonio-scan/README.md).

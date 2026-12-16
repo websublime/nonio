@@ -11,7 +11,9 @@
 //! are checked again so none rests on a name match (D16), and whose gaps on typed receivers (fields, constructor
 //! properties, typed locals) are filled from the declared types (D15). Spring MVC routes come from the annotations of
 //! Java and Kotlin controllers, literal paths only ([`spring_routes`]). [`Scanner`] sends each file to its backend.
-//! Go gets no facts yet.
+//!
+//! Go files go through the same extractor for their symbols and scopes, but their imports and calls are resolved
+//! in this crate from the syntax tree and the repo's `go.mod` files (D38): see `go.rs`.
 //!
 //! Markdown files give their headings as symbols and their links to files of the repo as imports ([`doc_facts`],
 //! D35).
@@ -23,6 +25,7 @@ mod docs;
 mod entries;
 mod extract;
 mod fallback;
+mod go;
 mod graph;
 mod hash;
 mod html;
@@ -67,10 +70,10 @@ pub fn is_code_file(path: &str) -> bool {
     CODE_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// Files another backend reads: Java, Kotlin and Python ([`GraphExtractor`]), Markdown ([`doc_facts`]), HTML
-/// ([`html_facts`]), and Go.
+/// Files another backend reads: Java, Kotlin, Python and Go ([`GraphExtractor`]), Markdown ([`doc_facts`]) and
+/// HTML ([`html_facts`]).
 fn other_backend(path: &str) -> bool {
-    is_graph_file(path) || is_doc_file(path) || path.ends_with(".go")
+    is_graph_file(path) || is_doc_file(path)
 }
 
 /// Facts for TS/JS files (and `.sql` schemas) of one repo, read with oxc. Java, Kotlin, Python and Go files get
@@ -186,7 +189,7 @@ fn nuxt_root(repo: &dyn RepoView, path: &str) -> Option<String> {
 
 const NUXT_CONFIGS: [&str; 4] = ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs", "nuxt.config.mts"];
 
-/// Every backend of one repo: Java, Kotlin and Python files go to [`GraphExtractor`], Markdown to [`doc_facts`],
+/// Every backend of one repo: Java, Kotlin, Python and Go files go to [`GraphExtractor`], Markdown to [`doc_facts`],
 /// the rest to [`OxcExtractor`].
 pub struct Scanner {
     oxc: OxcExtractor,

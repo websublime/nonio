@@ -26,7 +26,7 @@ impl RepoScan {
     }
 }
 
-/// Code files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin and Python.
+/// Code files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin, Python and Go.
 pub fn has_facts(path: &str) -> bool {
     path.ends_with(".sql") || path.ends_with(".vue") || is_code_file(path) || is_graph_file(path)
 }
