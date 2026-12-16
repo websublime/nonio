@@ -76,10 +76,22 @@ Routes come from three kinds of declaration, each framework written as configura
 | Nuxt / Nitro | Files, under the folder of `nuxt.config` | `server/api/orders/index.get.ts` → `GET /api/orders`; `server/routes/**`; `pages/` or `app/pages/` |
 | Express, Hono (and `@hono/zod-openapi`), Fastify, Koa router (`@koa/router`, `koa-router`) | Calls with a literal path on an instance | `app.get('/x', h)`, `new Hono().basePath('/api')`, `new Router({ prefix: '/x' })`, Fastify's `app.route({ method, url, handler })` |
 | Spring MVC (Java, Kotlin) | Annotations | `@RestController` or `@Controller` with `@RequestMapping` on the class and `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping` or `@RequestMapping` on the method |
+| Go: `net/http`, gin, echo, chi, fiber, gorilla/mux | Calls with a literal path on a router whose prefix is written | `mux.HandleFunc("GET /orders/{id}", h)`, `r.Group("/api").GET("/x", h)`, chi's `r.Route("/orders", func(r chi.Router) { … })` and `r.Mount("/admin", admin())`, gorilla's `r.PathPrefix("/api").Subrouter()` and `.Methods("GET")` |
 
 Spring routes use literal paths only (a string, an array of strings, or literals joined with `+`); a constant or a
 template makes no route on that class or method. Mappings inherited from an interface or superclass are not
-followed. Python, Go and Rust routes are not read yet.
+followed. Python and Rust routes are not read yet.
+
+A Go route is a fact when the whole path is written: a literal path, on a router made by the framework's
+constructor (`gin.Default()`, `chi.NewRouter()`, `http.NewServeMux()`…) or typed as its root (`*gin.Engine`,
+`*echo.Echo`, `*http.ServeMux`), under groups with literal prefixes. nonio follows a router into the functions it is
+passed to (`users.Register(v1.Group("/users"))`), out of the functions that return it, into `Mount` and into
+struct fields, and gives a route for each place where the prefix is written. A group whose prefix is a variable, a
+list of functions called in a loop and a method called through an interface give no route. The handler is the
+function the registration names, also inside `http.HandlerFunc(…)` or one middleware (`auth(h)`); the route is a
+fact of the handler's file, or of the registering file when the handler is a function literal. `_test.go` files
+register nothing. Measured on 11 public repos: 348 routes, 129 checked by hand against the code, none with a wrong
+path.
 
 Path parameters (`[id]`, `:id`, `{id}`) all become `{}`.
 
