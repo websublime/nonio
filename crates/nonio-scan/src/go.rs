@@ -1,10 +1,11 @@
 //! Calls, imports and entries of Go files (D38), resolved here from what the code writes.
 //!
-//! `code2graph` gives the symbols and the scopes of a Go file, but it drops what Go needs to resolve a call: an
-//! import keeps no path (`pay "example.com/shop/pkg/billing"` is just `pay`), a written type keeps no package
-//! (`*audit.Log` is `Log`), and a call of a method with a short name (`c.Do()`) is not listed at all. Its call edges
-//! match a package by the last name of a directory. So none of its Go edges or call sites is used; every call of
-//! the syntax tree is resolved here, the way the compiler would:
+//! `code2graph` gives the symbols of a Go file, but it drops what Go needs to resolve a call: an import keeps no
+//! path (`pay "example.com/shop/pkg/billing"` is just `pay`), a written type keeps no package (`*audit.Log` is
+//! `Log`), a call of a method with a short name (`c.Do()`) is not listed at all, and its scopes miss three ways of
+//! declaring a local (a named result, the variable of a type switch, the one of a `select` case). Its call edges
+//! match a package by the last name of a directory. So only its symbols are used; every call of the syntax tree is
+//! resolved here, the way the compiler would:
 //!
 //! - **`f()`** is the function `f` of the same package (same directory, same `package` clause, so an external
 //!   `_test` package is another one), unless a local or a parameter has that name.
@@ -22,7 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use code2graph::{Binding, BindingKind, Symbol, SymbolKind as GraphKind};
+use code2graph::{Symbol, SymbolKind as GraphKind};
 use nonio_facts::{CallConfidence, ImportFact};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -64,6 +65,8 @@ struct GoFile<'g> {
     imports: HashMap<String, Import>,
     /// Every import, in the order written (also `_` and `.` ones).
     all_imports: Vec<Import>,
+    /// The names its functions declare.
+    locals: HashMap<String, Vec<Local>>,
 }
 
 /// An import as written: the name it is given, if any, and the path.
@@ -147,9 +150,11 @@ impl<'g> Go<'g> {
             if pkg.is_empty() {
                 continue;
             }
+            let locals = locals(root, text);
             let file = GoFile {
                 facts: f,
                 text,
+                locals,
                 tree,
                 dir: dir_of(&f.file).to_string(),
                 pkg,
@@ -284,7 +289,7 @@ impl<'g> Go<'g> {
                 _ => continue,
             };
             let at = name.start_byte();
-            if let Some((def, confidence)) = self.callee(f, name, scope_at(f.facts, at), 0) {
+            if let Some((def, confidence)) = self.callee(f, name, 0) {
                 out.push((at, def, confidence));
             }
         }
@@ -293,13 +298,7 @@ impl<'g> Go<'g> {
     }
 
     /// What the call whose name is `name` calls (`name` is the `f` of `f()` or the `M` of `x.M()`).
-    fn callee(
-        &self,
-        f: &GoFile<'g>,
-        name: Node<'_>,
-        scope: Option<usize>,
-        depth: usize,
-    ) -> Option<(Def<'g>, CallConfidence)> {
+    fn callee(&self, f: &GoFile<'g>, name: Node<'_>, depth: usize) -> Option<(Def<'g>, CallConfidence)> {
         if depth > 8 {
             return None;
         }
@@ -310,7 +309,7 @@ impl<'g> Go<'g> {
                 if parent.kind() != "call_expression" || parent.child_by_field_name("function") != Some(name) {
                     return None;
                 }
-                if binding(f.facts, text, name.start_byte(), scope).is_some_and(is_variable) {
+                if f.local(text, name.start_byte()).is_some() {
                     return None;
                 }
                 let def = one(self.funcs.get(&(f.dir.clone(), f.pkg.clone(), text.to_string())))?;
@@ -327,19 +326,15 @@ impl<'g> Go<'g> {
                 let operand = parent.child_by_field_name("operand")?;
                 if operand.kind() == "identifier" {
                     let q = &f.text[operand.byte_range()];
-                    let bound = binding(f.facts, q, operand.start_byte(), scope);
-                    if !bound.is_some_and(is_variable) {
-                        // A package, or a package-level name (which gives nothing).
-                        if bound.is_some_and(|b| b.kind == BindingKind::Definition) {
-                            return None;
-                        }
+                    if f.local(q, operand.start_byte()).is_none() {
+                        // Not a local: a package the file imports, or a package-level name (which gives nothing).
                         let Import::Repo(dir) = f.imports.get(q)? else { return None };
                         let pkg = self.package_of(dir)?;
                         let def = one(self.funcs.get(&(dir.clone(), pkg, text.to_string())))?;
                         return Some((def, CallConfidence::Syntactic));
                     }
                 }
-                let ty = self.expr_type(f, operand, scope, depth + 1)?;
+                let ty = self.expr_type(f, operand, depth + 1)?;
                 Some((self.method_of(&ty, text)?, CallConfidence::Typed))
             }
             _ => None,
@@ -353,47 +348,41 @@ impl<'g> Go<'g> {
     }
 
     /// The named type an expression has, when the code writes it.
-    fn expr_type(&self, f: &GoFile<'g>, e: Node<'_>, scope: Option<usize>, depth: usize) -> Option<Ty> {
+    fn expr_type(&self, f: &GoFile<'g>, e: Node<'_>, depth: usize) -> Option<Ty> {
         if depth > 8 {
             return None;
         }
         match e.kind() {
             "identifier" => {
-                let b = binding(f.facts, &f.text[e.byte_range()], e.start_byte(), scope).filter(|b| is_variable(b))?;
-                self.declared_type(f, b, depth + 1)
+                let local = f.local(&f.text[e.byte_range()], e.start_byte())?;
+                self.declared_type(f, local, depth + 1)
             }
             "selector_expression" => {
-                let owner = self.expr_type(f, e.child_by_field_name("operand")?, scope, depth + 1)?;
+                let owner = self.expr_type(f, e.child_by_field_name("operand")?, depth + 1)?;
                 let field = e.child_by_field_name("field")?;
                 self.field_type(&owner, &f.text[field.byte_range()])
             }
-            "call_expression" => self.result_type(f, e, scope, 0, 1, depth + 1),
+            "call_expression" => self.result_type(f, e, 0, 1, depth + 1),
             "composite_literal" | "type_assertion_expression" | "type_conversion_expression" => {
                 self.type_at(f, e.child_by_field_name("type")?)
             }
             "unary_expression" => {
                 let op = e.child_by_field_name("operator")?;
                 matches!(&f.text[op.byte_range()], "&" | "*")
-                    .then(|| self.expr_type(f, e.child_by_field_name("operand")?, scope, depth + 1))?
+                    .then(|| self.expr_type(f, e.child_by_field_name("operand")?, depth + 1))?
             }
-            "parenthesized_expression" => self.expr_type(f, *children(e).first()?, scope, depth + 1),
+            "parenthesized_expression" => self.expr_type(f, *children(e).first()?, depth + 1),
             _ => None,
         }
     }
 
     /// The type of result `i` of a call that gives `n` results.
-    fn result_type(
-        &self,
-        f: &GoFile<'g>,
-        call: Node<'_>,
-        scope: Option<usize>,
-        i: usize,
-        n: usize,
-        depth: usize,
-    ) -> Option<Ty> {
+    fn result_type(&self, f: &GoFile<'g>, call: Node<'_>, i: usize, n: usize, depth: usize) -> Option<Ty> {
         let function = call.child_by_field_name("function")?;
         if function.kind() == "identifier" && &f.text[function.byte_range()] == "new" && n == 1 {
-            if binding(f.facts, "new", function.start_byte(), scope).is_some() {
+            let hidden = f.local("new", function.start_byte()).is_some()
+                || self.funcs.contains_key(&(f.dir.clone(), f.pkg.clone(), "new".to_string()));
+            if hidden {
                 return None;
             }
             let args = children(call.child_by_field_name("arguments")?);
@@ -407,7 +396,7 @@ impl<'g> Go<'g> {
             "selector_expression" => function.child_by_field_name("field")?,
             _ => return None,
         };
-        let ((file, sym), _) = self.callee(f, name, scope, depth)?;
+        let ((file, sym), _) = self.callee(f, name, depth)?;
         let g = self.files.get(file)?;
         let decl = declaration(g, sym.span.start, &["function_declaration", "method_declaration"])?;
         let result = decl.child_by_field_name("result")?;
@@ -423,26 +412,23 @@ impl<'g> Go<'g> {
         (results.len() == n).then(|| self.type_at(g, *results.get(i)?))?
     }
 
-    /// The type written where a parameter, a receiver or a local is declared.
-    fn declared_type(&self, f: &GoFile<'g>, b: &Binding, depth: usize) -> Option<Ty> {
-        let id = f.tree.root_node().descendant_for_byte_range(b.intro, b.intro)?;
-        if id.kind() != "identifier" || f.text[id.byte_range()] != b.name {
+    /// The type written where a parameter, a receiver or a local is declared (`at` is its name there).
+    fn declared_type(&self, f: &GoFile<'g>, at: usize, depth: usize) -> Option<Ty> {
+        let id = f.tree.root_node().descendant_for_byte_range(at, at)?;
+        if id.kind() != "identifier" {
             return None;
         }
         let parent = id.parent()?;
-        // What a name of the right-hand side stood for just before this declaration.
-        let before = b.intro.checked_sub(1)?;
         let value = |names: Vec<Node<'_>>, values: Vec<Node<'_>>| -> Option<Ty> {
             let i = names.iter().position(|n| *n == id)?;
             match values.as_slice() {
                 [call] if names.len() > 1 && call.kind() == "call_expression" => {
-                    (Shadow { before }.check(f, *call, Some(b.scope)))
-                        .then(|| self.result_type(f, *call, Some(b.scope), i, names.len(), depth))?
+                    self.result_type(f, *call, i, names.len(), depth)
                 }
                 [assertion] if names.len() == 2 && i == 0 && assertion.kind() == "type_assertion_expression" => {
                     self.type_at(f, assertion.child_by_field_name("type")?)
                 }
-                all if all.len() == names.len() => self.expr_type_at(f, all[i], Some(b.scope), before, depth),
+                all if all.len() == names.len() => self.expr_type(f, all[i], depth),
                 _ => None,
             }
         };
@@ -463,29 +449,13 @@ impl<'g> Go<'g> {
         }
     }
 
-    /// [`Self::expr_type`] for the value of a declaration: a name in it is read as it was before `before`, so
-    /// `x := x.Next()` reads the earlier `x`.
-    fn expr_type_at(
-        &self,
-        f: &GoFile<'g>,
-        e: Node<'_>,
-        scope: Option<usize>,
-        before: usize,
-        depth: usize,
-    ) -> Option<Ty> {
-        if e.start_byte() <= before {
-            return None; // not after the names it declares: not a shape read here
-        }
-        let shadowed = Shadow { before };
-        shadowed.check(f, e, scope).then(|| self.expr_type(f, e, scope, depth))?
-    }
-
     /// The named type a type expression stands for: `T`, `*T`, `pkg.T`, `T[K]`.
     fn type_at(&self, f: &GoFile<'g>, t: Node<'_>) -> Option<Ty> {
         match t.kind() {
             "type_identifier" | "identifier" => {
                 let name = &f.text[t.byte_range()];
-                if is_type_parameter(f, t, name) {
+                // A type parameter or a type declared in the function, named like a type of the package.
+                if f.local(name, t.start_byte()).is_some() || is_type_parameter(f, t, name) {
                     return None;
                 }
                 let ty = Ty { dir: f.dir.clone(), pkg: f.pkg.clone(), name: name.to_string() };
@@ -573,59 +543,115 @@ impl<'g> Go<'g> {
     }
 }
 
-/// Checks that every name an expression reads was bound before a declaration began.
-struct Shadow {
-    before: usize,
-}
-
-impl Shadow {
-    fn check(&self, f: &GoFile<'_>, e: Node<'_>, scope: Option<usize>) -> bool {
-        if e.kind() == "identifier" {
-            let name = &f.text[e.byte_range()];
-            // The binding the name has at its own place must be one made before the declaration.
-            return binding(f.facts, name, e.start_byte(), scope).is_none_or(|b| b.intro <= self.before);
-        }
-        if e.kind() == "func_literal" {
-            return false;
-        }
-        children(e).into_iter().all(|c| self.check(f, c, scope))
-    }
-}
-
-/// The innermost scope around `at`.
-fn scope_at(f: &code2graph::FileFacts, at: usize) -> Option<usize> {
-    f.scopes
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.span.start <= at && at < s.span.end)
-        .min_by_key(|(_, s)| s.span.end - s.span.start)
-        .map(|(i, _)| i)
-}
-
-fn is_variable(b: &Binding) -> bool {
-    matches!(b.kind, BindingKind::Local | BindingKind::Param)
-}
-
-/// The binding a name has at `at`, walking out from `scope`.
-pub(crate) fn binding<'f>(
-    f: &'f code2graph::FileFacts,
-    name: &str,
+/// A name a function declares: a parameter, a result, a receiver, a type parameter, a variable, a constant or a
+/// type.
+struct Local {
+    /// Where the name is written in its declaration.
     at: usize,
-    scope: Option<usize>,
-) -> Option<&'f Binding> {
-    let mut scope = scope;
-    while let Some(s) = scope {
-        let best = f
-            .bindings
-            .iter()
-            .filter(|b| b.scope == s && b.name == name && (b.kind != BindingKind::Local || b.intro <= at))
-            .max_by_key(|b| b.intro);
-        if best.is_some() {
-            return best;
+    /// The block it belongs to.
+    scope: std::ops::Range<usize>,
+    /// From where in that block it can be used: after its declaration, as Go says (`x := x.Next()` reads the
+    /// earlier `x`).
+    from: usize,
+}
+
+/// The syntax that opens a block in Go, written or implied.
+const BLOCKS: [&str; 13] = [
+    "source_file",
+    "function_declaration",
+    "method_declaration",
+    "func_literal",
+    "block",
+    "if_statement",
+    "for_statement",
+    "expression_switch_statement",
+    "type_switch_statement",
+    "expression_case",
+    "type_case",
+    "default_case",
+    "communication_case",
+];
+
+/// Every local name of a file, in every way Go declares one: parameters, results, receivers and type parameters,
+/// `:=`, `var`, `const`, `type`, the variables of a `range`, of a type switch and of a `select` case.
+fn locals(root: Node<'_>, text: &str) -> HashMap<String, Vec<Local>> {
+    let mut out: HashMap<String, Vec<Local>> = HashMap::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        let mut c = n.walk();
+        stack.extend(n.children(&mut c));
+        let mut add = |names: Vec<Node<'_>>, scope: Node<'_>, from: usize| {
+            for name in names {
+                if matches!(name.kind(), "identifier" | "type_identifier") {
+                    let local = Local { at: name.start_byte(), scope: scope.byte_range(), from };
+                    out.entry(text[name.byte_range()].to_string()).or_default().push(local);
+                }
+            }
+        };
+        let block = || {
+            let mut p = n.parent();
+            while let Some(b) = p {
+                if BLOCKS.contains(&b.kind()) {
+                    return Some(b);
+                }
+                p = b.parent();
+            }
+            None
+        };
+        let declares = || {
+            let mut c = n.walk();
+            let found = n.children(&mut c).any(|t| t.kind() == ":=");
+            found
+        };
+        match n.kind() {
+            "parameter_declaration" | "variadic_parameter_declaration" => {
+                // The parameters, results and receiver of a function with a body; a function type has none.
+                let owner = n.parent().and_then(|list| list.parent());
+                if let Some(f) = owner.filter(|f| BLOCKS[1..4].contains(&f.kind())) {
+                    add(fields(n, "name"), f, f.start_byte());
+                }
+            }
+            "type_parameter_declaration" => {
+                if let Some(owner) = n.parent().and_then(|list| list.parent()) {
+                    add(fields(n, "name"), owner, owner.start_byte());
+                }
+            }
+            "short_var_declaration" => {
+                if let (Some(left), Some(b)) = (n.child_by_field_name("left"), block()) {
+                    add(children(left), b, n.end_byte());
+                }
+            }
+            "var_spec" | "const_spec" | "type_spec" | "type_alias" => {
+                if let Some(b) = block().filter(|b| b.kind() != "source_file") {
+                    add(fields(n, "name"), b, n.end_byte());
+                }
+            }
+            "range_clause" | "receive_statement" if declares() => {
+                if let (Some(left), Some(b)) = (n.child_by_field_name("left"), block()) {
+                    add(children(left), b, n.end_byte());
+                }
+            }
+            "type_switch_statement" => {
+                if let Some(alias) = n.child_by_field_name("alias") {
+                    add(children(alias), n, alias.end_byte());
+                }
+            }
+            _ => {}
         }
-        scope = f.scopes.get(s).and_then(|x| x.parent);
     }
-    None
+    out
+}
+
+impl GoFile<'_> {
+    /// Where the local `name` used at `at` is declared: the nearest block that has declared it by then.
+    fn local(&self, name: &str, at: usize) -> Option<usize> {
+        self.locals
+            .get(name)?
+            .iter()
+            .filter(|l| l.scope.contains(&at) && l.from <= at)
+            .min_by_key(|l| (l.scope.len(), std::cmp::Reverse(l.at)))
+            .map(|l| l.at)
+    }
 }
 
 fn one<'g>(defs: Option<&Vec<Def<'g>>>) -> Option<Def<'g>> {

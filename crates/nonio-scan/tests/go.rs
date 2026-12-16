@@ -1,6 +1,6 @@
 //! Go (D38): a small shop in four packages, with the names Go lets a reader confuse. Every call the scanner
 //! gives must be one the Go type checker also resolves (the list below is its output for the fixture, without the
-//! two calls the scanner leaves out on purpose), and the decoys must give nothing:
+//! one call the scanner leaves out on purpose), and the decoys must give nothing:
 //!
 //! - two packages named `billing` (`internal/billing` and `pkg/billing`, the second imported as `pay`);
 //! - a vendor package named like a directory of the repo (`github.com/acme/orders`);
@@ -67,8 +67,8 @@ fn scan() -> std::collections::HashMap<String, FileFacts> {
 }
 
 /// What `go/types` resolves in the fixture, less `Handler.Post -> openStatus` (two definitions, one per
-/// operating system) and `walk -> node.Next` (`n := n.Next()`, a local named like the one it reads).
-const EXPECTED: [(&str, &str); 23] = [
+/// operating system).
+const EXPECTED: [(&str, &str); 24] = [
     ("cmd/server/main.go#main", "cmd/server/main.go#banner"),
     ("cmd/server/main.go#main", "cmd/server/main.go#run"),
     ("cmd/server/main.go#main", "internal/notify/mailer.go#NewSMTP"),
@@ -77,6 +77,8 @@ const EXPECTED: [(&str, &str); 23] = [
     ("cmd/server/main.go#run", "internal/orders/service.go#Service.Create"),
     ("internal/audit/log.go#Log.Record", "internal/audit/log.go#Save"),
     ("internal/billing/billing.go#Charge", "internal/billing/billing.go#validate"),
+    // `n := n.Next()`: the `n` it reads is the parameter.
+    ("internal/billing/generic.go#walk", "internal/billing/generic.go#node.Next"),
     ("internal/notify/mailer.go#SMTP.Send", "internal/notify/mailer.go#dial"),
     ("internal/orders/handler.go#Handler.Post", "internal/orders/service.go#Service.Create"),
     ("internal/orders/handler.go#Handler.Post", "pkg/billing/billing.go#Charge"),
@@ -235,4 +237,35 @@ fn locals_take_the_type_the_code_writes() {
     let facts = graph_facts(&texts(&files));
     let count = facts["m.go"].calls.iter().find(|c| c.to == "m.go#T.Do").map(|c| c.count);
     assert_eq!(count, Some(7));
+}
+
+#[test]
+fn every_kind_of_local_hides_a_package_name() {
+    // `check` is a function of the package and `b` an imported package; each function below binds one of the two
+    // names in another way, and calls through it.
+    let files = [
+        ("go.mod", "module example.com/m\n"),
+        ("b/b.go", "package b\n\nfunc Run() {}\n"),
+        (
+            "m.go",
+            "package m\n\nimport \"example.com/m/b\"\n\ntype R struct{}\n\nfunc (R) Run() {}\n\nfunc check() {}\n\n\
+             func short() {\n\tcheck := func() {}\n\tcheck()\n\tb := R{}\n\tb.Run()\n}\n\n\
+             func declared() {\n\tvar check = func() {}\n\tcheck()\n\tvar b R\n\tb.Run()\n}\n\n\
+             func ranged(fs []func(), rs []R) {\n\tfor _, check := range fs {\n\t\tcheck()\n\t}\n\tfor _, b := range rs {\n\t\tb.Run()\n\t}\n}\n\n\
+             func named() (check func(), b R) {\n\tcheck()\n\tb.Run()\n\treturn\n}\n\n\
+             func literal() {\n\t_ = func(check func(), b R) {\n\t\tcheck()\n\t\tb.Run()\n\t}\n}\n\n\
+             func switched(x interface{}) {\n\tswitch b := x.(type) {\n\tcase R:\n\t\tb.Run()\n\t}\n}\n\n\
+             func received(ch chan R, fs chan func()) {\n\tselect {\n\tcase b := <-ch:\n\t\tb.Run()\n\tcase check := <-fs:\n\t\tcheck()\n\t}\n}\n\n\
+             func guarded(x interface{}) {\n\tif b, ok := x.(R); ok {\n\t\tb.Run()\n\t}\n\tif check, ok := x.(func()); ok {\n\t\tcheck()\n\t}\n}\n\n\
+             func plain() {\n\tcheck()\n\tb.Run()\n}\n",
+        ),
+    ];
+    let got = calls(&files, "m.go");
+    let to_package: Vec<&(String, String)> =
+        got.iter().filter(|(_, to)| to == "m.go#check" || to == "b/b.go#Run").collect();
+    assert_eq!(
+        to_package,
+        [&("m.go#plain".to_string(), "m.go#check".to_string()), &("m.go#plain".to_string(), "b/b.go#Run".to_string())],
+        "{got:#?}"
+    );
 }
