@@ -30,7 +30,8 @@ map viewer built in. It draws C4 context and container maps and exports them as 
 | `nonio-cli` | The `nonio` binary: `nonio mcp` runs the MCP channel over stdio, `nonio export` prints a checked C4 map, `nonio roots` lists and clones the other repos maps read, with `viewer/dist` built in (rust-embed); a build without the viewer still runs and its pages say how to build it |
 
 The checker knows facts only through the `Extractor` trait. `nonio-scan` implements it for TS/JS and Vue on oxc, and
-for Java, Kotlin and Python through the `code2graph` adapter and the field resolver (D14, D15).
+for Java, Kotlin and Python through the `code2graph` adapter and the field resolver (D14, D15), and for Go with its
+own call resolver over `code2graph`'s symbols (D38).
 
 ## Viewer
 

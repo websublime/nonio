@@ -1,4 +1,5 @@
-//! Facts for Java, Kotlin and Python from `code2graph`'s precise tier (D14), behind the facts contract (D12).
+//! Facts for Java, Kotlin and Python from `code2graph`'s precise tier (D14), behind the facts contract (D12). Go
+//! files take their symbols from it too; their imports and calls are resolved in `go.rs` (D38).
 //!
 //! `code2graph` (Apache-2.0, a dependency, nothing copied) parses each file with tree-sitter and resolves
 //! references across the whole set of files with [`LayeredResolver::default_scoped`]: lexical scopes, imports,
@@ -37,17 +38,18 @@ use nonio_facts::{
 };
 use regex::Regex;
 
+use crate::go::{is_go_file, is_go_mod, Go};
 use crate::hash::{hash_text, squash};
 use crate::spring::spring_routes;
 
 /// The extensions read through `code2graph`.
-pub const GRAPH_EXTENSIONS: [&str; 4] = [".java", ".kt", ".kts", ".py"];
+pub const GRAPH_EXTENSIONS: [&str; 5] = [".java", ".kt", ".kts", ".py", ".go"];
 
 pub fn is_graph_file(path: &str) -> bool {
     GRAPH_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// Facts for the Java, Kotlin and Python files of one repo.
+/// Facts for the Java, Kotlin, Python and Go files of one repo.
 ///
 /// Calls cross files, so the extractor reads every such file it was given (through the [`RepoView`], so a commit is
 /// read as that commit) and resolves them together; the result is kept until one of those texts changes.
@@ -62,13 +64,15 @@ struct Built {
 }
 
 impl GraphExtractor {
-    /// `files` are the repo's files (any extension; the others are ignored), e.g. from `list_repo_files`.
+    /// `files` are the repo's files (any extension; the others are ignored), e.g. from `list_repo_files`. The
+    /// `go.mod` files among them are read for the import path of their directory.
     pub fn new<I, S>(files: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let mut files: Vec<String> = files.into_iter().map(Into::into).filter(|f| is_graph_file(f)).collect();
+        let mut files: Vec<String> =
+            files.into_iter().map(Into::into).filter(|f| is_graph_file(f) || is_go_mod(f)).collect();
         files.sort();
         files.dedup();
         Self { files, built: RefCell::new(None) }
@@ -117,13 +121,15 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
         .resolve(&parsed)
         .unwrap_or(CodeGraph { symbols: Vec::new(), edges: Vec::new() });
     let ix = Index::new(&parsed, &graph, texts);
+    let go = Go::new(&parsed, texts);
     let entities: Vec<crate::spring_data::Entity> =
         texts.iter().flat_map(|(path, text)| crate::spring_data::entities(path, text)).collect();
     texts
         .iter()
+        .filter(|(path, _)| is_graph_file(path))
         .map(|(path, text)| {
             let mut facts = match ix.files.get(path.as_str()) {
-                Some(f) => ix.file_facts(f, text),
+                Some(f) => ix.file_facts(f, text, &go),
                 None => FileFacts { hash: hash_text(text), ..FileFacts::empty(path) },
             };
             // Spring Data repositories read (and most write) their entity's table (D36).
@@ -600,9 +606,15 @@ impl<'g> Index<'g> {
         }
     }
 
-    fn file_facts(&self, f: &'g code2graph::FileFacts, text: &str) -> FileFacts {
+    fn file_facts(&self, f: &'g code2graph::FileFacts, text: &str, go: &Go<'g>) -> FileFacts {
         let mut facts = FileFacts { hash: hash_text(text), ..FileFacts::empty(&f.file) };
         facts.symbols = self.symbols(f, text);
+        if is_go_file(&f.file) {
+            facts.imports = go.imports(&f.file);
+            facts.calls = self.go_calls(f, go);
+            facts.entries = self.go_entries(f, go);
+            return facts;
+        }
         facts.imports = self.imports(f);
         facts.calls = self.calls(f);
         facts.routes = spring_routes(&f.file, text, &facts.symbols);
@@ -745,6 +757,41 @@ impl<'g> Index<'g> {
             push_call(&mut out, from, to, confidence);
         }
         out
+    }
+
+    /// The calls of a Go file, which [`Go`] resolves (none of code2graph's Go edges is used).
+    fn go_calls(&self, f: &'g code2graph::FileFacts, go: &Go<'g>) -> Vec<CallFact> {
+        let mut out: Vec<CallFact> = Vec::new();
+        for (at, (file, sym), confidence) in go.calls(&f.file) {
+            if let (Some(from), Some(to)) = (self.caller_at(f, at), self.ids.get(&(file, &sym.id))) {
+                push_call(&mut out, from, to.clone(), confidence);
+            }
+        }
+        out
+    }
+
+    /// `func main` of a `package main`: where a Go program starts, named by its directory.
+    fn go_entries(&self, f: &'g code2graph::FileFacts, go: &Go<'g>) -> Vec<EntryFact> {
+        if !go.is_main_package(&f.file) {
+            return Vec::new();
+        }
+        let dir = f.file.rfind('/').map_or("", |i| &f.file[..i]);
+        let label = if dir.is_empty() { "main" } else { dir };
+        f.symbols
+            .iter()
+            .filter(|s| {
+                s.kind == GraphKind::Function && s.name == "main" && names(&s.id).len() == namespace_len(&s.id) + 1
+            })
+            .filter_map(|s| self.ids.get(&(f.file.as_str(), &s.id)))
+            .map(|id| EntryFact {
+                id: format!("entry:main:{label}"),
+                kind: EntryKind::Main,
+                file: f.file.clone(),
+                symbol: Some(id.clone()),
+                label: label.to_string(),
+            })
+            .take(1)
+            .collect()
     }
 
     /// The innermost symbol around `at`, or the file for top-level code.

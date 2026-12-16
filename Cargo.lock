@@ -269,6 +269,7 @@ checksum = "7098919e13696a998b5b73cdfcc41ccbf9b20c1b161e40b146dc4caa34b3e120"
 dependencies = [
  "thiserror",
  "tree-sitter",
+ "tree-sitter-go",
  "tree-sitter-java",
  "tree-sitter-kotlin-ng",
  "tree-sitter-python",
@@ -1353,6 +1354,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tree-sitter",
+ "tree-sitter-go",
  "tree-sitter-java",
  "tree-sitter-kotlin-ng",
  "vue-compiler-core",
@@ -2769,6 +2771,16 @@ dependencies = [
  "regex-syntax",
  "serde_json",
  "streaming-iterator",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-go"
+version = "0.25.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8560a4d2f835cc0d4d2c2e03cbd0dde2f6114b43bc491164238d333e28b16ea"
+dependencies = [
+ "cc",
  "tree-sitter-language",
 ]
 

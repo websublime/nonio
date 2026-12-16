@@ -9,8 +9,8 @@ let ex = nonio_scan::OxcExtractor::new(root);
 let facts = ex.extract("src/app.ts", &source); // Some(FileFacts); None for files it does not handle
 ```
 
-`.java`, `.kt`, `.kts` and `.py` files return `None` here: they belong to `GraphExtractor` (below). `.go` files get
-no facts yet. `Scanner` sends each file to its backend:
+`.java`, `.kt`, `.kts` and `.py` files return `None` here: they belong to `GraphExtractor` (below), and so do `.go`
+files. `Scanner` sends each file to its backend:
 
 ```rust
 let scanner = nonio_scan::Scanner::new(root, files); // files: the repo's files, e.g. from list_repo_files

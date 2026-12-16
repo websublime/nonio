@@ -24,11 +24,14 @@ indexmap.workspace = true
 oxc_resolver = "=11.24.2"
 # HTML of Vue templates (D28); MIT. Only its parser and scanner are used.
 vue-compiler-core = { version = "=0.1.0", default-features = false }
-# Java, Kotlin and Python (D14); Apache-2.0. Beta: pinned, and every edge is checked again in src/graph.rs.
-code2graph = { version = "=0.0.0-beta.17", default-features = false, features = ["java", "kotlin", "python"] }
+# Java, Kotlin and Python (D14) and the symbols of Go (D38); Apache-2.0. Beta: pinned, and every edge is checked
+# again in src/graph.rs.
+code2graph = { version = "=0.0.0-beta.17", default-features = false, features = ["java", "kotlin", "python", "go"] }
 # Spring routes (annotations) read from the syntax tree; the same versions code2graph already builds. MIT.
 tree-sitter = "=0.26.13"
 tree-sitter-java = "=0.23.5"
+# Go calls resolved from the syntax tree (D38); the version code2graph already builds. MIT.
+tree-sitter-go = "=0.25.0"
 tree-sitter-kotlin-ng = "=1.1.0"
 # Spring Boot and compose configuration (D37). MIT OR Apache-2.0.
 yaml-rust2 = { version = "0.13", default-features = false }

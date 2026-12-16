@@ -16,12 +16,13 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
         if p.is_dir() {
-            if !matches!(name.as_str(), ".git" | "node_modules" | "target" | "build" | ".venv") {
+            if !matches!(name.as_str(), ".git" | "node_modules" | "target" | "build" | ".venv" | "vendor" | "testdata")
+            {
                 walk(root, &p, out);
             }
         } else {
             let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            if is_graph_file(&rel) {
+            if is_graph_file(&rel) || rel == "go.mod" || rel.ends_with("/go.mod") {
                 out.push(rel);
             }
         }
