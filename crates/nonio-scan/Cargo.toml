@@ -32,6 +32,8 @@ tree-sitter = "=0.26.13"
 tree-sitter-java = "=0.23.5"
 # Go calls resolved from the syntax tree (D38); the version code2graph already builds. MIT.
 tree-sitter-go = "=0.25.0"
+# Rust read from the syntax tree (D38). MIT.
+tree-sitter-rust = "=0.23.3"
 tree-sitter-kotlin-ng = "=1.1.0"
 # Spring Boot and compose configuration (D37). MIT OR Apache-2.0.
 yaml-rust2 = { version = "0.13", default-features = false }

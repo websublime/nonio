@@ -32,7 +32,7 @@ hands the model work in tool results, and the model hands results back with `non
 | Crate | What it holds |
 |---|---|
 | `nonio-facts` | The facts contract (`FileFacts`, `Extractor`, D12) and pure functions over facts: settling calls, request sites, route matching, gateway routes, compose links, globs |
-| `nonio-scan` | The extractors: TS/JS and Vue on oxc, Java, Kotlin and Python through `code2graph` with nonio's adapter and resolver, Go with nonio's own call resolver, Spring routes, HTTP clients and Spring Data, Spring and compose configuration ([The scanner](scanner.md)) |
+| `nonio-scan` | The extractors: TS/JS and Vue on oxc, Java, Kotlin and Python through `code2graph` with nonio's adapter and resolver, Go and Rust with nonio's own call resolvers, Spring routes, HTTP clients and Spring Data, Spring and compose configuration ([The scanner](scanner.md)) |
 | `nonio-core` | The map format (`parse_map`), the checker (`check`), map edits, the working-tree and git readers, screens, code views, and the C4 export ([The checker](checker.md)) |
 | `nonio-server` | Host profiles, the bridge, prompts and output schemas, the head start, the maker, the explainer, fixes, the map store, screens and captures, the page server, and the MCP channel with the `nonio_*` tools |
 | `nonio-cli` | The `nonio` binary: `nonio mcp` and `nonio export`, with `viewer/dist` built in |

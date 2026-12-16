@@ -1,5 +1,6 @@
 //! Facts for Java, Kotlin and Python from `code2graph`'s precise tier (D14), behind the facts contract (D12). Go
-//! files take their symbols from it too; their imports and calls are resolved in `go.rs` (D38).
+//! files take their symbols from it too; their imports and calls are resolved in `go.rs` (D38). Rust files are
+//! handed to `rust.rs`, which does not use `code2graph` (D38).
 //!
 //! `code2graph` (Apache-2.0, a dependency, nothing copied) parses each file with tree-sitter and resolves
 //! references across the whole set of files with [`LayeredResolver::default_scoped`]: lexical scopes, imports,
@@ -40,16 +41,17 @@ use regex::Regex;
 
 use crate::go::{is_go_file, is_go_mod, Go};
 use crate::hash::{hash_text, squash};
+use crate::rust::{is_cargo_toml, is_rust_file, rust_facts};
 use crate::spring::spring_routes;
 
 /// The extensions read through `code2graph`.
-pub const GRAPH_EXTENSIONS: [&str; 5] = [".java", ".kt", ".kts", ".py", ".go"];
+pub const GRAPH_EXTENSIONS: [&str; 6] = [".java", ".kt", ".kts", ".py", ".go", ".rs"];
 
 pub fn is_graph_file(path: &str) -> bool {
     GRAPH_EXTENSIONS.iter().any(|e| path.ends_with(e))
 }
 
-/// Facts for the Java, Kotlin, Python and Go files of one repo.
+/// Facts for the Java, Kotlin, Python, Go and Rust files of one repo.
 ///
 /// Calls cross files, so the extractor reads every such file it was given (through the [`RepoView`], so a commit is
 /// read as that commit) and resolves them together; the result is kept until one of those texts changes.
@@ -65,14 +67,18 @@ struct Built {
 
 impl GraphExtractor {
     /// `files` are the repo's files (any extension; the others are ignored), e.g. from `list_repo_files`. The
-    /// `go.mod` files among them are read for the import path of their directory.
+    /// `go.mod` files among them are read for the import path of their directory, the `Cargo.toml` files for the
+    /// crates of the repo.
     pub fn new<I, S>(files: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let mut files: Vec<String> =
-            files.into_iter().map(Into::into).filter(|f| is_graph_file(f) || is_go_mod(f)).collect();
+        let mut files: Vec<String> = files
+            .into_iter()
+            .map(Into::into)
+            .filter(|f| is_graph_file(f) || is_go_mod(f) || is_cargo_toml(f))
+            .collect();
         files.sort();
         files.dedup();
         Self { files, built: RefCell::new(None) }
@@ -115,8 +121,11 @@ pub fn graph_facts(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
 }
 
 fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
-    let parsed: Vec<code2graph::FileFacts> =
-        texts.iter().filter_map(|(path, text)| code2graph::extract_path(path, text).ok()).collect();
+    let parsed: Vec<code2graph::FileFacts> = texts
+        .iter()
+        .filter(|(path, _)| !is_rust_file(path))
+        .filter_map(|(path, text)| code2graph::extract_path(path, text).ok())
+        .collect();
     let graph = LayeredResolver::default_scoped()
         .resolve(&parsed)
         .unwrap_or(CodeGraph { symbols: Vec::new(), edges: Vec::new() });
@@ -124,9 +133,9 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
     let go = Go::new(&parsed, texts);
     let entities: Vec<crate::spring_data::Entity> =
         texts.iter().flat_map(|(path, text)| crate::spring_data::entities(path, text)).collect();
-    texts
+    let mut out: HashMap<String, FileFacts> = texts
         .iter()
-        .filter(|(path, _)| is_graph_file(path))
+        .filter(|(path, _)| is_graph_file(path) && !is_rust_file(path))
         .map(|(path, text)| {
             let mut facts = match ix.files.get(path.as_str()) {
                 Some(f) => ix.file_facts(f, text, &go),
@@ -142,7 +151,10 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
             }
             (path.clone(), facts)
         })
-        .collect()
+        .collect();
+    // Rust has a backend of its own (D38).
+    out.extend(rust_facts(texts));
+    out
 }
 
 fn is_type(kind: GraphKind) -> bool {
