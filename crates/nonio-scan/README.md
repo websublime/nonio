@@ -10,7 +10,7 @@ let facts = ex.extract("src/app.ts", &source); // Some(FileFacts); None for file
 ```
 
 `.java`, `.kt`, `.kts` and `.py` files return `None` here: they belong to `GraphExtractor` (below), and so do `.go`
-files. `Scanner` sends each file to its backend:
+and `.rs` files. `Scanner` sends each file to its backend:
 
 ```rust
 let scanner = nonio_scan::Scanner::new(root, files); // files: the repo's files, e.g. from list_repo_files

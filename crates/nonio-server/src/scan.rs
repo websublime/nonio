@@ -1,7 +1,7 @@
 //! A whole repo's facts, for the head start and for suggesting real names in a repair round. The checker extracts
 //! facts on demand, per file; this reads every file the backends know once.
 //!
-//! nonio's backends also read Vue, Java and Kotlin, and Markdown and static HTML docs; Go has no facts yet.
+//! nonio's backends also read Vue, Java and Kotlin, and Python, Go and Rust, and Markdown and static HTML docs.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -26,7 +26,7 @@ impl RepoScan {
     }
 }
 
-/// Code files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin, Python and Go.
+/// Code files a backend reads: TS/JS, Vue, `.sql` schemas, and Java, Kotlin, Python, Go and Rust.
 pub fn has_facts(path: &str) -> bool {
     path.ends_with(".sql") || path.ends_with(".vue") || is_code_file(path) || is_graph_file(path)
 }

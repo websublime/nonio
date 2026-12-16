@@ -18,6 +18,7 @@ when something isn't literal text, or could be read two ways, it gives no fact r
 | `.md`, `.markdown`, `.mdx` | `pulldown-cmark` (D35) | Headings as symbols (sections), links to files of the repo as imports; in `.mdx`, its `import` lines too |
 | `.html`, `.htm` | nonio's own tag reader (D35) | Static pages only: headings as symbols (sections), relative URLs to files of the repo as imports |
 | `.go` | `code2graph` for symbols and scopes; imports and calls resolved by nonio from the syntax tree and `go.mod` (D38) | Symbols, calls, imports, `func main` of a `package main` as an entry |
+| `.rs` | nonio's own reader on `tree-sitter-rust`, with the repo's `Cargo.toml` files (D38) | Symbols, calls, imports (`mod` and `use`), `fn main` of a binary as an entry |
 
 Symbol ids are `<path>#<name>`: `src/orders.ts#createOrder`, `OrderList.vue#refresh`,
 `OrderService.java#OrderService.create`, `main.py#get_user`, `docs/guide.md#getting-started`. Imports are repo files,
@@ -48,6 +49,19 @@ skips minified files and files over 500,000 UTF-16 units.
   static calls between functions of the repo found. Left out on purpose: a name with one definition per operating system or build tag,
   methods of interfaces, package-level variables as receivers, range variables, generic type parameters. Local
   names are read from the syntax tree in every way Go declares one, so a local never links to a package name.
+- **Rust:** nonio builds the module tree of every crate from its `Cargo.toml` and `mod` lines, then resolves each
+  call from what the code writes. A path (`f()`, `orders::create()`, `crate::a::b()`, `Type::new()`) follows `use`
+  lines, `pub use` re-exports, glob imports of modules of the repo and the names of the repo's other crates;
+  `x.m()` is the method of the type written for `x` (`self`, a parameter or `let` with a type, a struct literal, a
+  struct field, a call whose return type is written, also through `&`, `Box`, `Rc`, `Arc`, `?`, `.await` and
+  `unwrap()`), taken from the type's own `impl` blocks, or from the one trait implemented for it that has the
+  method. Measured against rust-analyzer on nonio itself and four public repos (ripgrep, just, bat, axum): 23,090
+  calls, none to a wrong function, 72% to 93% of the calls to functions of the repo found. Left out on purpose:
+  calls inside macros (`println!`, `vec!`, `assert!` arguments), methods of trait objects and of generic
+  parameters, methods of a trait with type arguments (`From<T>`: the argument chooses the `impl`), trait methods
+  of a type a macro writes an `impl` for, inferred types (`let x = iter.next()`), a method that an inherent `impl` and a trait both
+  give, a file that is a module of two crates and resolves differently in each, `#[path]` modules. Local names
+  (patterns in `let`, `match`, `if let`, `for`, closures, parameters, generics) hide paths as they do in Rust.
 - **Vue templates:** with `<script setup>`, the template's names resolve against the script; a handler given by
   reference (`@click="refresh"`) counts as a call. Options API templates give no calls rather than calls linked by
   name. Details in [`crates/nonio-scan/README.md`](../crates/nonio-scan/README.md).
@@ -65,7 +79,7 @@ Routes come from three kinds of declaration, each framework written as configura
 
 Spring routes use literal paths only (a string, an array of strings, or literals joined with `+`); a constant or a
 template makes no route on that class or method. Mappings inherited from an interface or superclass are not
-followed. Python and Go routes are not read yet.
+followed. Python, Go and Rust routes are not read yet.
 
 Path parameters (`[id]`, `:id`, `{id}`) all become `{}`.
 
