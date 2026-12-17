@@ -75,12 +75,13 @@ Routes come from three kinds of declaration, each framework written as configura
 | Next.js | Files | `app/orders/route.ts` (one route per exported method), `app/**/page.tsx`, `pages/**` |
 | Nuxt / Nitro | Files, under the folder of `nuxt.config` | `server/api/orders/index.get.ts` → `GET /api/orders`; `server/routes/**`; `pages/` or `app/pages/` |
 | Express, Hono (and `@hono/zod-openapi`), Fastify, Koa router (`@koa/router`, `koa-router`) | Calls with a literal path on an instance | `app.get('/x', h)`, `new Hono().basePath('/api')`, `new Router({ prefix: '/x' })`, Fastify's `app.route({ method, url, handler })` |
+| Rust: axum, actix-web | The expression that builds the app that is served | `Router::new().route("/orders/{id}", get(show).delete(remove)).nest("/api", api())`; `App::new().service(web::scope("/api").service(list))` with `#[get("/orders")]` on `list`, `.route("/x", web::get().to(h))`, `.configure(config)` |
 | Spring MVC (Java, Kotlin) | Annotations | `@RestController` or `@Controller` with `@RequestMapping` on the class and `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping` or `@RequestMapping` on the method |
 | Go: `net/http`, gin, echo, chi, fiber, gorilla/mux | Calls with a literal path on a router whose prefix is written | `mux.HandleFunc("GET /orders/{id}", h)`, `r.Group("/api").GET("/x", h)`, chi's `r.Route("/orders", func(r chi.Router) { … })` and `r.Mount("/admin", admin())`, gorilla's `r.PathPrefix("/api").Subrouter()` and `.Methods("GET")` |
 
 Spring routes use literal paths only (a string, an array of strings, or literals joined with `+`); a constant or a
 template makes no route on that class or method. Mappings inherited from an interface or superclass are not
-followed. Python and Rust routes are not read yet.
+followed. Python routes are not read yet.
 
 A Go route is a fact when the whole path is written: a literal path, on a router made by the framework's
 constructor (`gin.Default()`, `chi.NewRouter()`, `http.NewServeMux()`…) or typed as its root (`*gin.Engine`,
@@ -91,6 +92,15 @@ list of functions called in a loop and a method called through an interface give
 function the registration names, also inside `http.HandlerFunc(…)` or one middleware (`auth(h)`); the route is a
 fact of the handler's file, or of the registering file when the handler is a function literal. `_test.go` files
 register nothing. Measured on 11 public repos: 348 routes, 129 checked by hand against the code, none with a wrong
+path.
+
+Rust routes are read from the top down: from the app that is served (`axum::serve(listener, app)`, what
+`.into_make_service()` is called on, a chain that starts at `App::new()`), through each method of the chain, into
+the `let`s and the functions of the repo the chain names. `nest`, `web::scope` and `web::resource` add their
+literal prefix; `merge`, `.service(…)` and `.configure(f)` add what they are given; `layer`, `with_state`, `wrap`
+and the like change nothing. A path that is not a string literal, a `let mut` that is assigned again and a router
+no served app reaches give no route. Apps built in tests are not the service. Measured on six public repos: 518
+routes; 155 compared with an independent reading of Lemmy's route table and 45 checked by hand, none with a wrong
 path.
 
 Path parameters (`[id]`, `:id`, `{id}`) all become `{}`.
