@@ -41,6 +41,7 @@ use regex::Regex;
 
 use crate::go::{is_go_file, is_go_mod, Go};
 use crate::hash::{hash_text, squash};
+use crate::routes::route_fact;
 use crate::rust::{is_cargo_toml, is_rust_file, rust_facts};
 use crate::spring::spring_routes;
 
@@ -153,6 +154,28 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
         })
         .collect();
     // Rust has a backend of its own (D38).
+    // A Go route is a fact of its handler's file (of the file that registers it when no function is named).
+    for r in go.routes() {
+        let handler = r.handler.and_then(|(file, sym)| Some((file, ix.ids.get(&(file, &sym.id))?.clone())));
+        let (file, handler) = match handler {
+            Some((file, id)) => (file, Some(id)),
+            None => (r.file, None),
+        };
+        let Some(facts) = out.get_mut(file) else { continue };
+        let route = route_fact(&r.method, &r.path, file, handler);
+        if facts.routes.iter().any(|x| x.id == route.id && x.handler == route.handler) {
+            continue;
+        }
+        let label = format!("{} {}", route.method, route.path);
+        facts.entries.push(EntryFact {
+            id: format!("entry:route:{label}"),
+            kind: EntryKind::Route,
+            file: file.to_string(),
+            symbol: route.handler.clone(),
+            label,
+        });
+        facts.routes.push(route);
+    }
     out.extend(rust_facts(texts));
     out
 }

@@ -1,6 +1,6 @@
 //! Q10 harness: every call the Java/Kotlin/Python backend gives for a repo, with the lines that make it, and the
 //! raw `code2graph` precise-tier call edges the adapter dropped. `cargo run --release -p nonio-scan --example
-//! graph_calls -- <repo> [kept|dropped|summary]`.
+//! graph_calls -- <repo> [kept|dropped|routes|summary]`.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -55,6 +55,16 @@ fn main() {
     }
     let call_refs: usize = parsed.iter().map(|f| f.references.iter().filter(|r| r.role == RefRole::Call).count()).sum();
     match mode {
+        "routes" => {
+            let mut rows: Vec<String> = facts
+                .values()
+                .flat_map(|f| f.routes.iter())
+                .map(|r| format!("{}\t{} {}\t{}", r.file, r.method, r.path, r.handler.as_deref().unwrap_or("-")))
+                .collect();
+            rows.sort();
+            rows.iter().for_each(|r| println!("{r}"));
+            eprintln!("routes {} | {took:?}", rows.len());
+        }
         "kept" => {
             for f in facts.values() {
                 let syms: HashMap<&str, _> = f.symbols.iter().map(|s| (s.id.as_str(), s)).collect();
