@@ -51,7 +51,7 @@ fn under(prefix: &str, routes: Vec<Rel>) -> Vec<Rel> {
 }
 
 /// A string literal with nothing to interpret in it.
-fn literal<'a>(text: &'a str, n: Node<'_>) -> Option<&'a str> {
+pub(super) fn literal<'a>(text: &'a str, n: Node<'_>) -> Option<&'a str> {
     if n.kind() != "string_literal" {
         return None;
     }
@@ -61,13 +61,13 @@ fn literal<'a>(text: &'a str, n: Node<'_>) -> Option<&'a str> {
 }
 
 /// The arguments of a call, without the comments between them.
-fn arguments<'t>(call: Node<'t>) -> Vec<Node<'t>> {
+pub(super) fn arguments<'t>(call: Node<'t>) -> Vec<Node<'t>> {
     let args = call.child_by_field_name("arguments").map(children).unwrap_or_default();
     args.into_iter().filter(|a| !matches!(a.kind(), "line_comment" | "block_comment")).collect()
 }
 
 /// `(receiver, method name, arguments)` of `x.m(…)`.
-fn method_call<'t>(text: &str, e: Node<'t>) -> Option<(Node<'t>, String, Vec<Node<'t>>)> {
+pub(super) fn method_call<'t>(text: &str, e: Node<'t>) -> Option<(Node<'t>, String, Vec<Node<'t>>)> {
     if e.kind() != "call_expression" {
         return None;
     }
@@ -84,7 +84,7 @@ fn method_call<'t>(text: &str, e: Node<'t>) -> Option<(Node<'t>, String, Vec<Nod
 }
 
 /// `(path segments, arguments, the path node)` of `a::b(…)`.
-fn path_call<'t>(text: &str, e: Node<'t>) -> Option<(Vec<String>, Vec<Node<'t>>, Node<'t>)> {
+pub(super) fn path_call<'t>(text: &str, e: Node<'t>) -> Option<(Vec<String>, Vec<Node<'t>>, Node<'t>)> {
     if e.kind() != "call_expression" {
         return None;
     }
@@ -112,7 +112,7 @@ fn chain<'t>(text: &str, e: Node<'t>) -> (Node<'t>, Vec<(String, Vec<Node<'t>>, 
 }
 
 /// What a wrapper around a value holds: `x.await`, `x?`, `(x)`, `&x`.
-fn unwrapped(e: Node<'_>) -> Node<'_> {
+pub(super) fn unwrapped(e: Node<'_>) -> Node<'_> {
     let mut e = e;
     while matches!(
         e.kind(),
@@ -265,7 +265,7 @@ impl World {
     }
 
     /// The value a local stands for: the `let` that binds it, when nothing assigns to it later.
-    fn bound<'t>(&self, scope: &Scope<'_>, id: Node<'t>) -> Option<Node<'t>> {
+    pub(super) fn bound<'t>(&self, scope: &Scope<'_>, id: Node<'t>) -> Option<Node<'t>> {
         let text: &str = &self.src(scope.file).text;
         let name = &text[id.byte_range()];
         let Some(Local::Variable(decl)) = local(id, text, name) else { return None };

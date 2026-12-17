@@ -72,7 +72,8 @@ Without the symbols or files a fact needs, an arrow falls back to `text`.
    calls through a project wrapper (a function whose own `fetch` takes its argument), only when the call facts show
    the call; and calls on an HTTP client library or an instance of one (axios, ky, got, ofetch), resolved by import
    or scope to the library, never by the name written (D31). In Java, Spring's `WebClient`, `RestClient` and
-   `RestTemplate` with a literal host ([The scanner](scanner.md#http-clients)).
+   `RestTemplate`, Go's `net/http` and Rust's `reqwest` and `ureq`, with a literal host
+   ([The scanner](scanner.md#http-clients)).
 3. **Matching the route.** Same number of path segments, each equal or matched through a `{}` on either side, and
    the same method (a route with method `ANY` matches any). Among matches, the one with the fewest wildcards wins.
    The route's handler must be the `to` box's symbol.

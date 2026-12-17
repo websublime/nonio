@@ -253,3 +253,70 @@ fn a_gateway_or_a_host_reaches_the_application_it_names_in_another_repo() {
     assert_eq!(r.edges["gw-wrong-handler"].status, Status::Unconfirmed);
     assert_eq!(r.edges["gw-no-app"].status, Status::Unconfirmed);
 }
+
+// Go and Rust (D38): requests sent with `net/http` and `reqwest` reach the routes of Go and Rust routers.
+
+#[test]
+fn go_and_rust_clients_reach_go_and_rust_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = [
+        ("go.mod", "module example.com/shop\n\ngo 1.22\n"),
+        (
+            "svc/main.go",
+            "package main\n\nimport \"net/http\"\n\nfunc getOrder(w http.ResponseWriter, r *http.Request) {}\n\nfunc main() {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /orders/{id}\", getOrder)\n\thttp.ListenAndServe(\":8080\", mux)\n}\n",
+        ),
+        (
+            "svc/client.go",
+            "package main\n\nimport \"net/http\"\n\nfunc fetchOrder(id string) {\n\thttp.Get(\"http://localhost:8080/orders/\" + id)\n}\n\nfunc fetchItem() {\n\thttp.Get(\"http://localhost:3000/items/1\")\n}\n",
+        ),
+        ("Cargo.toml", "[package]\nname = \"items\"\n"),
+        (
+            "src/main.rs",
+            "mod client;\n\nuse axum::routing::get;\nuse axum::Router;\n\nasync fn item() {}\n\n#[tokio::main]\nasync fn main() {\n    let app = Router::new().route(\"/items/{id}\", get(item));\n    let listener = tokio::net::TcpListener::bind(\"0.0.0.0:3000\").await.unwrap();\n    axum::serve(listener, app).await.unwrap();\n}\n",
+        ),
+        (
+            "src/client.rs",
+            "pub async fn fetch_order(id: u32) {\n    reqwest::get(format!(\"http://127.0.0.1:8080/orders/{id}\")).await;\n}\n",
+        ),
+    ];
+    for (path, text) in sources {
+        std::fs::create_dir_all(dir.path().join(path).parent().unwrap()).unwrap();
+        std::fs::write(dir.path().join(path), text).unwrap();
+    }
+    let at = |file: &str, needle: &str| {
+        let text = sources.iter().find(|(p, _)| *p == file).unwrap().1;
+        let (i, line) = text.lines().enumerate().find(|(_, l)| l.contains(needle)).unwrap();
+        serde_json::json!([{ "file": file, "line": i + 1, "text": line.trim() }])
+    };
+    let node = |id: &str, symbol: &str, needle: &str| {
+        let file = symbol.split('#').next().unwrap();
+        serde_json::json!({ "id": id, "area": "all", "name": id, "symbol": symbol, "evidence": at(file, needle) })
+    };
+    let edge = |id: &str, from: &str, to: &str, file: &str, needle: &str| {
+        serde_json::json!({
+            "id": id, "from": from, "to": to, "kind": "request", "label": "calls", "evidence": at(file, needle)
+        })
+    };
+    let mut m = json("shop.map.json");
+    m["areas"] = serde_json::json!([{ "id": "all", "label": "All" }]);
+    m["nodes"] = serde_json::json!([
+        node("go-order", "svc/main.go#getOrder", "func getOrder"),
+        node("go-fetch-order", "svc/client.go#fetchOrder", "func fetchOrder"),
+        node("go-fetch-item", "svc/client.go#fetchItem", "func fetchItem"),
+        node("rust-item", "src/main.rs#item", "async fn item"),
+        node("rust-fetch-order", "src/client.rs#fetch_order", "pub async fn fetch_order"),
+    ]);
+    m["edges"] = serde_json::json!([
+        edge("go-go", "go-fetch-order", "go-order", "svc/client.go", "orders/"),
+        edge("go-rust", "go-fetch-item", "rust-item", "svc/client.go", "items/1"),
+        edge("rust-go", "rust-fetch-order", "go-order", "src/client.rs", "reqwest::get"),
+        edge("wrong", "go-fetch-order", "rust-item", "svc/client.go", "orders/"),
+    ]);
+    let scanner = nonio_scan::Scanner::new(dir.path(), sources.iter().map(|(p, _)| p.to_string()));
+    let r = nonio_core::check(&load(&m), dir.path(), &scanner, &nonio_core::CheckOptions::default()).unwrap();
+    for id in ["go-go", "go-rust", "rust-go"] {
+        assert_eq!(r.edges[id].status, Status::Confirmed, "{id}: {:?}", r.edges[id].reasons);
+        assert_eq!(r.edges[id].proof, Some(Proof::Fact), "{id}");
+    }
+    assert_eq!(r.edges["wrong"].status, Status::Unconfirmed, "{:?}", r.edges["wrong"]);
+}

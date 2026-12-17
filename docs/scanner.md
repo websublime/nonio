@@ -128,6 +128,27 @@ literals joined with `+`, or a local or field whose only value is a literal. `{n
 relative URL, or a host that isn't literal (a setter, a call, an environment value), gives no request. The host links
 the request to the application whose `spring.application.name` it is ([The checker](checker.md#how-a-request-reaches-a-route)).
 
+Go's `net/http` is read the same way. A request is a function of the package (`http.Get`, `http.Head`, `http.Post`,
+`http.PostForm`, `http.NewRequest`, `http.NewRequestWithContext`) or `Get`, `Head`, `Post`, `PostForm` on an
+`http.Client`: `http.DefaultClient`, an `http.Client{…}` literal, or a local, parameter, package variable or struct
+field whose written type or value is one. `http` must be the import, not a local or a package of the repo with that
+name. In a `_test.go` file `http.NewRequest` is not a request: a test hands what it builds to the handler itself.
+
+In Rust, `reqwest` and `ureq` are read: `reqwest::get(url)`, `reqwest::blocking::get(url)`, `ureq::get(url)` and
+the other verbs, and `get`, `post`, `put`, `patch`, `delete`, `head` and `request(Method::X, url)` on a client.
+A client is `Client::new()`, `Client::default()`, a `Client::builder()…build()` chain, `ureq::agent()`, or a
+parameter, `let`, struct field or function of the repo whose written type is `reqwest::Client`,
+`reqwest::blocking::Client` or `ureq::Agent` (also behind `&`, `Arc`, `Rc`, `Box` or actix's `Data`). The path must
+lead out of the repo: `use` lines are followed, and a module, a crate or a local of that name gives nothing. Calls
+inside a macro are not read.
+
+For Go and Rust the URL is a string literal, literals joined with `+`, a `fmt.Sprintf` or `format!` with a literal
+format, or a name with one value (a constant, or a local nothing assigns to again). What is not literal in the path
+becomes `{}`. The host name must be literal; a port that is not (`http://127.0.0.1:%d/health`) is left out, and a
+URL that stops at the host has the path `/`. A base URL from a variable, a field or the environment gives no
+request, and neither does a client behind a wrapper of the repo, a client taken from an extractor pattern
+(`State(client): State<Client>`), or another library (resty, `awc`, `hyper`).
+
 ## Tables
 
 | Source | Reads | Writes |

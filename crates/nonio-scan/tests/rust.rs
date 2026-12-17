@@ -364,3 +364,17 @@ pub fn all(s: Square, c: Circle) {
         calls(&[CRATE, ("src/lib.rs", lib)], "src/lib.rs").into_iter().filter(|c| c.0 == "src/lib.rs#all").collect();
     assert_eq!(got, vec![("src/lib.rs#all".to_string(), "src/lib.rs#Square.area".to_string())]);
 }
+
+#[test]
+fn a_glob_of_an_external_crate_written_from_the_root() {
+    // `use ::krate::*` has no first name to look up.
+    let texts: Vec<(String, std::rc::Rc<str>)> = [
+        ("Cargo.toml", "[package]\nname = \"shop\"\n"),
+        ("src/lib.rs", "pub use ::insta::*;\nuse ::serde::Serialize;\n\npub fn f() {}\n"),
+    ]
+    .iter()
+    .map(|(p, t)| (p.to_string(), std::rc::Rc::from(*t)))
+    .collect();
+    let facts = nonio_scan::graph_facts(&texts);
+    assert!(facts["src/lib.rs"].symbols.iter().any(|s| s.name == "f"));
+}
