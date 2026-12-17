@@ -29,6 +29,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 use tree_sitter::{Node, Parser, Tree};
 
+mod requests;
 mod routes;
 
 pub(crate) fn is_go_file(path: &str) -> bool {

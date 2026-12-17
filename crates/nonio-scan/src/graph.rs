@@ -150,6 +150,19 @@ fn build(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFacts> {
                     facts.reads.extend(reads);
                 }
             }
+            // Requests sent with Go's `net/http` (D38), each from the innermost function around.
+            for (at, mut request) in go.requests(path) {
+                request.from = facts
+                    .symbols
+                    .iter()
+                    .filter(|s| matches!(s.kind, SymbolKind::Method | SymbolKind::Function))
+                    .filter(|s| s.span.start <= at && at < s.span.end)
+                    .min_by_key(|s| s.span.end - s.span.start)
+                    .map_or_else(|| path.clone(), |s| s.id.clone());
+                if !facts.requests.contains(&request) {
+                    facts.requests.push(request);
+                }
+            }
             (path.clone(), facts)
         })
         .collect();

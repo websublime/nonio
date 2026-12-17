@@ -33,6 +33,7 @@ use tree_sitter::{Node, Parser, Tree};
 
 use crate::hash::{hash_text, squash};
 
+mod requests;
 mod routes;
 
 pub(crate) fn is_rust_file(path: &str) -> bool {
@@ -1322,7 +1323,8 @@ impl World {
                         }
                     }
                     None => {
-                        let first = u.segs[0].as_str();
+                        // `use ::krate::*` leaves no path to name.
+                        let Some(first) = u.segs.first().map(String::as_str) else { continue };
                         let inside = matches!(first, "crate" | "self" | "super")
                             || m.types.contains_key(first)
                             || m.uses.contains_key(first)
@@ -1513,6 +1515,18 @@ pub(crate) fn rust_facts(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFac
             match facts.calls.iter_mut().find(|c| c.from == from && c.to == to) {
                 Some(c) => c.count += 1,
                 None => facts.calls.push(CallFact { from, to, confidence, count: 1 }),
+            }
+        }
+        // Requests sent with reqwest or ureq, each from the innermost function around.
+        for (at, mut request) in world.requests(path) {
+            request.from = facts
+                .symbols
+                .iter()
+                .filter(|s| s.span.start <= at && at < s.span.end && s.kind != SymbolKind::Type)
+                .min_by_key(|s| s.span.end - s.span.start)
+                .map_or(path.clone(), |s| s.id.clone());
+            if !facts.requests.contains(&request) {
+                facts.requests.push(request);
             }
         }
         for (name, file) in world.bins.iter().filter(|(_, f)| f == path) {

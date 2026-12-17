@@ -35,7 +35,7 @@ pub(crate) struct GoRoute<'g> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fw {
+pub(super) enum Fw {
     Http,
     Gin,
     Echo,
@@ -79,12 +79,12 @@ fn framework(path: &str) -> Option<Fw> {
     })
 }
 
-fn is_test(f: &GoFile<'_>) -> bool {
+pub(super) fn is_test(f: &GoFile<'_>) -> bool {
     f.facts.file.ends_with("_test.go")
 }
 
 /// A string literal with nothing to interpret in it.
-fn literal<'a>(f: &'a GoFile<'_>, n: Node<'_>) -> Option<&'a str> {
+pub(super) fn literal<'a>(f: &'a GoFile<'_>, n: Node<'_>) -> Option<&'a str> {
     if !matches!(n.kind(), "interpreted_string_literal" | "raw_string_literal") {
         return None;
     }
@@ -94,7 +94,7 @@ fn literal<'a>(f: &'a GoFile<'_>, n: Node<'_>) -> Option<&'a str> {
 }
 
 /// `(operand, method name)` of `x.M(…)`.
-fn selector_call<'t>(f: &GoFile<'_>, call: Node<'t>) -> Option<(Node<'t>, String)> {
+pub(super) fn selector_call<'t>(f: &GoFile<'_>, call: Node<'t>) -> Option<(Node<'t>, String)> {
     if call.kind() != "call_expression" {
         return None;
     }
@@ -106,12 +106,12 @@ fn selector_call<'t>(f: &GoFile<'_>, call: Node<'t>) -> Option<(Node<'t>, String
     Some((function.child_by_field_name("operand")?, f.text[field.byte_range()].to_string()))
 }
 
-fn arguments<'t>(call: Node<'t>) -> Vec<Node<'t>> {
+pub(super) fn arguments<'t>(call: Node<'t>) -> Vec<Node<'t>> {
     call.child_by_field_name("arguments").map(children).unwrap_or_default()
 }
 
 /// The framework a package name stands for here: an import, not a local.
-fn package(f: &GoFile<'_>, operand: Node<'_>) -> Option<Fw> {
+pub(super) fn package(f: &GoFile<'_>, operand: Node<'_>) -> Option<Fw> {
     let name = &f.text[operand.byte_range()];
     match operand.kind() {
         // The package of a written type.
@@ -137,7 +137,7 @@ fn root_type(f: &GoFile<'_>, t: Node<'_>) -> Option<Fw> {
 }
 
 /// An HTTP method written as a literal or as `http.MethodGet`.
-fn method(f: &GoFile<'_>, n: Node<'_>) -> Option<String> {
+pub(super) fn method(f: &GoFile<'_>, n: Node<'_>) -> Option<String> {
     let m = match literal(f, n) {
         Some(m) => m.to_string(),
         None => {

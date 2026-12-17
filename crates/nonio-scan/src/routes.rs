@@ -162,6 +162,22 @@ pub fn nuxt_routes(path: &str, root: &str) -> (Vec<NextRoute>, Option<String>) {
     (vec![route], None)
 }
 
+/// The host and path of an absolute URL a server-side client is given, read from its text with `{}` for what is
+/// not literal. The host name must be literal; a port that is not (`http://127.0.0.1:{}/health`) is dropped. The
+/// path is `/` when the URL stops at the host (`http://orders:8080`, `http://orders:8080?x=1`).
+pub(crate) fn request_target(raw: &str) -> Option<(String, String)> {
+    let written = nonio_facts::url_host(raw)?;
+    let host = written.strip_suffix(":{}").unwrap_or(&written);
+    if host.is_empty() || host.contains(['{', '}']) {
+        return None;
+    }
+    let path = nonio_facts::url_path(raw).or_else(|| {
+        let rest = raw.trim().split_once("://")?.1.get(written.len()..)?;
+        (rest.is_empty() || rest.starts_with(['?', '#'])).then(|| "/".to_string())
+    })?;
+    Some((host.to_string(), path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +206,19 @@ mod tests {
         assert_eq!(route("pages/orders/[id].vue", ""), (vec![], Some("/orders/{}".into())));
         assert_eq!(route("app/pages/index.vue", ""), (vec![], Some("/".into())));
         assert_eq!(route("other/server/api/x.ts", "web"), (vec![], None));
+    }
+
+    #[test]
+    fn request_targets() {
+        let t = |raw: &str| request_target(raw).map(|(h, p)| format!("{h} {p}"));
+        assert_eq!(t("http://Orders:8080/api/orders/{}?x={}"), Some("orders:8080 /api/orders/{}".into()));
+        assert_eq!(t("http://127.0.0.1:{}/health"), Some("127.0.0.1 /health".into()));
+        assert_eq!(t("https://orders"), Some("orders /".into()));
+        assert_eq!(t("https://orders?x=1"), Some("orders /".into()));
+        assert_eq!(t("http://orders-{}:8080/x"), None);
+        assert_eq!(t("http://orders:8080{}"), None);
+        assert_eq!(t("http://{}/x"), None);
+        assert_eq!(t("{}/x"), None);
+        assert_eq!(t("/x"), None);
     }
 }
