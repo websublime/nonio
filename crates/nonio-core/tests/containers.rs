@@ -178,3 +178,71 @@ fn a_path_that_matches_routes_in_two_repos_proves_nothing() {
         vec!["the requests from k-web that match a route of k-nuxt also match a route elsewhere, in this repo or another"]
     );
 }
+
+// Go and Rust (D38): `go.mod` and `Cargo.toml` make a folder a container, and a host that names a service of the
+// compose file reaches the routes of the folder that service is built from.
+
+#[test]
+fn go_and_rust_services_are_containers_that_call_each_other_by_service_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = [
+        (
+            "docker-compose.yml",
+            "services:\n  orders:\n    build: ./orders\n  items:\n    build: ./items\n  audit:\n    build: ./audit\n  cache:\n    image: redis:7\n",
+        ),
+        ("orders/go.mod", "module example.com/orders\n\ngo 1.22\n"),
+        (
+            "orders/main.go",
+            "package main\n\nimport \"net/http\"\n\nfunc getOrder(w http.ResponseWriter, r *http.Request) {\n\thttp.Get(\"http://items:3000/items/1\")\n\thttp.Get(\"http://cache:6379/items/1\")\n\thttp.Get(\"http://ghost:3000/log\")\n}\n\nfunc main() {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /orders/{id}\", getOrder)\n\thttp.ListenAndServe(\":8080\", mux)\n}\n",
+        ),
+        ("items/Cargo.toml", "[package]\nname = \"items\"\n"),
+        (
+            "items/src/main.rs",
+            "use axum::routing::get;\nuse axum::Router;\n\nasync fn item() {\n    reqwest::get(\"http://orders:8080/orders/1\").await;\n}\n\n#[tokio::main]\nasync fn main() {\n    let app = Router::new().route(\"/items/{id}\", get(item));\n    let listener = tokio::net::TcpListener::bind(\"0.0.0.0:3000\").await.unwrap();\n    axum::serve(listener, app).await.unwrap();\n}\n",
+        ),
+        ("audit/go.mod", "module example.com/audit\n\ngo 1.22\n"),
+        (
+            "audit/main.go",
+            "package main\n\nimport \"net/http\"\n\nfunc log(w http.ResponseWriter, r *http.Request) {}\n\nfunc main() {\n\thttp.HandleFunc(\"/log\", log)\n\thttp.HandleFunc(\"/items/{id}\", log)\n\thttp.ListenAndServe(\":3000\", nil)\n}\n",
+        ),
+    ];
+    for (path, text) in sources {
+        std::fs::create_dir_all(dir.path().join(path).parent().unwrap()).unwrap();
+        std::fs::write(dir.path().join(path), text).unwrap();
+    }
+    let at = |file: &str, needle: &str| {
+        let text = sources.iter().find(|(p, _)| *p == file).unwrap().1;
+        let (i, line) = text.lines().enumerate().find(|(_, l)| l.contains(needle)).unwrap();
+        serde_json::json!([{ "file": file, "line": i + 1, "text": line.trim() }])
+    };
+    let node = |id: &str, file: &str, needle: &str| serde_json::json!({ "id": id, "area": "all", "name": id, "kind": "step", "evidence": at(file, needle) });
+    let edge = |id: &str, from: &str, to: &str, file: &str, needle: &str| {
+        serde_json::json!({
+            "id": id, "from": from, "to": to, "kind": "request", "label": "JSON/HTTP", "evidence": at(file, needle)
+        })
+    };
+    let mut m = json("shop.containers.map.json");
+    m["areas"] = serde_json::json!([{ "id": "all", "label": "All" }]);
+    m["nodes"] = serde_json::json!([
+        node("orders", "orders/go.mod", "module"),
+        node("items", "items/Cargo.toml", "name ="),
+        node("audit", "audit/go.mod", "module"),
+    ]);
+    m["edges"] = serde_json::json!([
+        edge("orders-items", "orders", "items", "orders/go.mod", "module"),
+        edge("items-orders", "items", "orders", "items/Cargo.toml", "name ="),
+        // `ghost` names no service, and the request to `items` is not one to audit's route of the same path.
+        edge("orders-audit", "orders", "audit", "orders/go.mod", "module"),
+        edge("items-audit", "items", "audit", "items/Cargo.toml", "name ="),
+    ]);
+    let scanner = nonio_scan::Scanner::new(dir.path(), sources.iter().map(|(p, _)| p.to_string()));
+    let r = nonio_core::check(&load(&m), dir.path(), &scanner, &nonio_core::CheckOptions::default()).unwrap();
+    assert!(r.nodes.values().all(|n| n.status == Status::Confirmed), "{:?}", r.nodes);
+    for id in ["orders-items", "items-orders"] {
+        assert_eq!(r.edges[id].status, Status::Confirmed, "{id}: {:?}", r.edges[id].reasons);
+        assert_eq!(r.edges[id].proof, Some(Proof::Fact), "{id}");
+    }
+    for id in ["orders-audit", "items-audit"] {
+        assert_eq!(r.edges[id].status, Status::Unconfirmed, "{id}");
+    }
+}

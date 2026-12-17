@@ -371,24 +371,55 @@ fn through_gateway(side: &Side<'_>, site: &FetchSite) -> Option<Option<RouteFact
 }
 
 /// The route a site with a literal host that isn't loopback reaches (D37): the host (port dropped) names exactly
-/// one application of the repo by its `spring.application.name`, as a service-discovery client or a Kubernetes
-/// service would, and the path (behind that application's base path) matches one of its routes. `None` when the
-/// site has no such host. `Some(None)` when it has one but no single application or route answers to it.
+/// one application of the repo, by its `spring.application.name` (as a service-discovery client or a Kubernetes
+/// service would) or as a service of a compose file built from a folder of the repo, and the path (behind a Spring
+/// application's base path) matches one of the routes in that folder. `None` when the site has no such host.
+/// `Some(None)` when it has one but no single application or route answers to it.
 fn by_host(side: &Side<'_>, site: &FetchSite) -> Option<Option<RouteFact>> {
     let host = site.host.as_deref().filter(|h| !is_loopback(h))?;
     let name = host.split(':').next().unwrap_or(host);
-    let apps = side.facts.apps();
-    let mut named = apps.iter().filter(|a| a.config.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)));
-    let (Some(target), None) = (named.next(), named.next()) else { return Some(None) };
-    let url = format!("{}{}", target.config.base_path.as_deref().unwrap_or("").trim_end_matches('/'), site.url);
+    // Where the code of what answers to the name is, and the path in front of its routes.
+    let mut targets: Vec<(String, String)> = Vec::new();
+    for a in side.facts.apps().iter().filter(|a| a.config.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)))
+    {
+        targets.push((a.folder.clone(), a.config.base_path.clone().unwrap_or_default()));
+    }
+    let mut image_only = false;
+    for s in compose_services(side).iter().filter(|s| s.name.eq_ignore_ascii_case(name)) {
+        match &s.build {
+            // The service a Spring application of that name runs as is the same target.
+            Some(folder) if targets.iter().any(|(f, _)| f == folder) => {}
+            Some(folder) => targets.push((folder.clone(), String::new())),
+            None => image_only = true,
+        }
+    }
+    let [(folder, base)] = targets.as_slice() else { return Some(None) };
+    if image_only {
+        return Some(None);
+    }
+    let url = format!("{}{}", base.trim_end_matches('/'), site.url);
     let all = side.facts.all_routes();
-    let theirs: Vec<RouteFact> = all.iter().filter(|r| in_folder(&r.file, &target.folder)).cloned().collect();
+    let theirs: Vec<RouteFact> = all.iter().filter(|r| in_folder(&r.file, folder)).cloned().collect();
     Some(match_route(&site.method, &url, site.exact, &theirs).map(|(r, _)| r.clone()))
 }
 
+/// Every service of every compose file of this version of the repo.
+fn compose_services(side: &Side<'_>) -> Vec<nonio_facts::ComposeService> {
+    let mut out = Vec::new();
+    for p in side.repo.list().iter().filter(|p| p.ends_with(".yml") || p.ends_with(".yaml")) {
+        if let Some(f) = side.facts.get(p) {
+            out.extend(f.services.iter().cloned());
+        }
+    }
+    out
+}
+
+/// Languages with no `fetch` of their own: a function of that name there is the repo's (D16).
+const NO_FETCH: [&str; 6] = [".go", ".rs", ".java", ".kt", ".kts", ".py"];
+
 /// Extensions of the files an extractor may find routes in.
-const ROUTE_FILES: [&str; 14] =
-    [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".java", ".kt", ".kts", ".py", ".go"];
+const ROUTE_FILES: [&str; 15] =
+    [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".java", ".kt", ".kts", ".py", ".go", ".rs"];
 
 /// One version of the code: the working tree, or the commit a map of a change is compared with.
 pub struct Side<'a> {
@@ -1456,7 +1487,7 @@ fn check_edge_now(e: &MapEdge, by_id: &HashMap<&str, &MapNode>, side: &Side<'_>,
             (a, _) => {
                 let (c, other) = if a.is_some() { (from, to) } else { (to, from) };
                 reasons.push(format!(
-                    "{} is a container but {} isn't: an arrow between containers needs both boxes cited at a manifest (package.json, pom.xml, build.gradle, pyproject.toml, Dockerfile) or at a service of a compose file (compose.yaml, docker-compose.yml)",
+                    "{} is a container but {} isn't: an arrow between containers needs both boxes cited at a manifest (package.json, pom.xml, build.gradle, pyproject.toml, go.mod, Cargo.toml, Dockerfile) or at a service of a compose file (compose.yaml, docker-compose.yml)",
                     c.id, other.id
                 ));
                 return result(evidence, reasons, Proof::Fact);
@@ -1597,8 +1628,13 @@ fn read_sites(side: &Side<'_>, file: &str) -> Vec<FetchSite> {
         .collect();
     let loaded: Vec<(String, Rc<str>, Rc<FileFacts>)> =
         neighbours.iter().filter_map(|p| Some((p.clone(), side.repo.text(p)?, side.facts.get(p)?))).collect();
-    let sources: Vec<SourceFile<'_>> =
-        loaded.iter().map(|(path, source, f)| SourceFile { path, source, symbols: &f.symbols }).collect();
+    // `fetch` is found by its name in the text: only where the language has it. The backends of the other languages
+    // resolve their clients themselves.
+    let sources: Vec<SourceFile<'_>> = loaded
+        .iter()
+        .filter(|(path, _, _)| !NO_FETCH.iter().any(|ext| path.ends_with(ext)))
+        .map(|(path, source, f)| SourceFile { path, source, symbols: &f.symbols })
+        .collect();
     let client = |id: &str| {
         let f = side.facts.get(file_of(id))?;
         if let Some(c) = f.clients.iter().find(|c| c.id == id) {
@@ -1630,8 +1666,16 @@ fn site_target(side: &Side<'_>, site: &FetchSite, routes: &[RouteFact]) -> Optio
 }
 
 /// Files that make the folder they are in a container when a box cites them (D36).
-const MANIFESTS: [&str; 6] =
-    ["package.json", "build.gradle", "build.gradle.kts", "pom.xml", "pyproject.toml", "Dockerfile"];
+const MANIFESTS: [&str; 8] = [
+    "package.json",
+    "build.gradle",
+    "build.gradle.kts",
+    "pom.xml",
+    "pyproject.toml",
+    "go.mod",
+    "Cargo.toml",
+    "Dockerfile",
+];
 
 /// What a box of a Containers map stands for (D36): a box with no symbol whose first line is in a manifest (the
 /// manifest's folder) or in a service of a compose file (the service, and its `build` folder when it has one).
