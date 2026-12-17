@@ -34,7 +34,7 @@ against the code before the map is shown. nonio needs no API key: it uses the mo
 | [Checking nonio in each host](hosts-test.md) | The manual check run in each host before a release |
 | [Releasing](../RELEASING.md) | How a release is made, and the secrets it needs |
 | [Brand](brand.md) | The `nonio://` logo, icons and colours |
-| [Spikes](spikes/) | Measurements behind past decisions (Q10 `code2graph`, Q11 Vue) |
+| [Spikes](spikes/) | Measurements behind past decisions (Q10 `code2graph`, Q11 Vue, Q18 maps of supplied data) |
 
 These pages describe nonio as it is on `main`. Where a behaviour depends on a host and has not been measured yet,
 the page says so.

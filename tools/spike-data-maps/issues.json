@@ -1,0 +1,71 @@
+{
+  "source": "unblock",
+  "exported_at": "2026-12-17T10:00:00Z",
+  "issues": [
+    {
+      "id": "NON-101",
+      "title": "Epic: multi-repo maps",
+      "type": "epic",
+      "status": "in_progress",
+      "parent": null,
+      "blocks": [],
+      "relates_to": []
+    },
+    {
+      "id": "NON-102",
+      "title": "roots.json format",
+      "type": "task",
+      "status": "done",
+      "parent": "NON-101",
+      "blocks": [
+        "NON-103",
+        "NON-104"
+      ],
+      "relates_to": []
+    },
+    {
+      "id": "NON-103",
+      "title": "Checker reads several roots",
+      "type": "task",
+      "status": "done",
+      "parent": "NON-101",
+      "blocks": [
+        "NON-105"
+      ],
+      "relates_to": [
+        "NON-104"
+      ]
+    },
+    {
+      "id": "NON-104",
+      "title": "nonio roots update",
+      "type": "task",
+      "status": "in_progress",
+      "parent": "NON-101",
+      "blocks": [
+        "NON-106"
+      ],
+      "relates_to": []
+    },
+    {
+      "id": "NON-105",
+      "title": "Requests between roots",
+      "type": "task",
+      "status": "todo",
+      "parent": "NON-101",
+      "blocks": [
+        "NON-106"
+      ],
+      "relates_to": []
+    },
+    {
+      "id": "NON-106",
+      "title": "<img src=x onerror=alert(1)> Measure on public repos",
+      "type": "task",
+      "status": "todo",
+      "parent": "NON-101",
+      "blocks": [],
+      "relates_to": []
+    }
+  ]
+}
