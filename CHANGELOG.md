@@ -1,3 +1,55 @@
+## 0.1.13 (2026-12-17)
+
+### Features
+
+#### Maps of Go and Rust code
+
+nonio now reads `.go` and `.rs` files: their functions, types and methods, the files they import, the calls between
+them and where a program starts (`func main`, `fn main`). A map of a Go or Rust repo gets arrows the checker can
+prove, as it does for TypeScript, Java, Kotlin and Python.
+
+Calls are linked only where the code says which function is meant: through the package or module path, or through
+the type written for the value. Measured against the Go type checker and rust-analyzer on public repos, no call
+was linked to a wrong function.
+
+#### Go and Rust services as containers
+
+A box of a Containers or Context map can now cite `go.mod` or `Cargo.toml`: it stands for the code under that
+folder, like a `package.json` or a `pom.xml` does.
+
+A request whose host is the name of a service in a compose file (`http://orders:8080/…`, with `orders` built from
+a folder of the repo) now reaches the routes of that folder, in any language.
+
+Two fixes: routes of Rust services now count in arrows between containers, and a function named `fetch` in Go,
+Rust, Java, Kotlin or Python is no longer read as the browser's `fetch`.
+
+#### Requests sent from Go and Rust
+
+nonio now reads the requests Go and Rust code sends: `net/http` in Go, `reqwest` and `ureq` in Rust. An arrow from
+a Go or Rust function to the handler it calls, in the same repo or in another service, can be proven like the ones
+from a frontend.
+
+A request counts only when the client is the library's by what the code writes and the host of the URL is literal
+text.
+
+Reading a Rust file with `use ::krate::*;` no longer fails.
+
+#### Routes of Go services
+
+nonio now reads the routes a Go service registers with `net/http`, gin, echo, chi, fiber and gorilla/mux, so an
+arrow from a frontend or another service to a Go handler can be proven like any other request.
+
+A route counts only when its whole path is written in the code: nonio follows groups, mounted routers and routers
+passed between functions, and leaves out any route whose prefix comes from a variable.
+
+#### Routes of Rust services
+
+nonio now reads the routes of axum and actix-web services, so an arrow from a frontend or another service to a
+Rust handler can be proven like any other request.
+
+Routes are read from the app that is served, down through `nest`, `merge`, scopes, resources and config functions.
+A route counts only when its whole path is written in the code.
+
 ## 0.1.12 (2026-12-11)
 
 ### Fixes
