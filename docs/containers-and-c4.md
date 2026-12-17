@@ -16,7 +16,8 @@ Ask what the system is in its surroundings: "Who uses the shop and which outside
 agent calls `nonio_map` with `level: "context"`, and the map has `view: "context"`:
 
 - one box for the software system this repo builds, cited at its name in the manifest at the repo root
-  (`package.json`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `pyproject.toml`, `Dockerfile`) or at the
+  (`package.json`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
+  `Dockerfile`) or at the
   `services:` line of the compose file, with no `symbol`. The checker reads it as all the code under that folder;
 - a person who uses it as an `external` box, cited at the entry where they act (the login page, the first screen);
 - an outside system (a payment provider, an email service, an AI model's API) as an `external` box, cited at the line
@@ -31,7 +32,8 @@ Ask how the system is put together: "How is this system put together: the apps, 
 they talk?". The agent calls `nonio_map` with `level: "containers"`, and the map has `view: "containers"`:
 
 - one box per container, up to 20, cited at its **manifest** (`package.json`, `build.gradle`, `build.gradle.kts`,
-  `pom.xml`, `pyproject.toml`, `Dockerfile`) or at its **service in a compose file**, with no `symbol`;
+  `pom.xml`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Dockerfile`) or at its **service in a compose file**, with
+  no `symbol`;
 - `request` arrows from an app to the app whose routes it calls, and from an app to the database or cache it uses,
   labelled with what goes over them ("JSON/HTTPS", "SQL/JDBC");
 - a person as an `external` box citing the entry where they act, and an outside system as an `external` box citing
@@ -53,7 +55,7 @@ they talk?". The agent calls `nonio_map` with `level: "containers"`, and the map
 
 | Arrow | Confirmed as `fact` when |
 |---|---|
-| App → app | A request in the code of the first reaches a route in the code of the second, by the same rules as any `request` arrow: direct, through API clients and wrappers, a base variable, a Spring Cloud Gateway, or a host naming a `spring.application.name`. When only the path decided it, no route in another container may match it too |
+| App → app | A request in the code of the first reaches a route in the code of the second, by the same rules as any `request` arrow: direct, through API clients and wrappers, a base variable, a Spring Cloud Gateway, or a host naming a `spring.application.name` or a compose service built from a folder of the repo. When only the path decided it, no route in another container may match it too |
 | App → database | The app's code reads or writes a table (SQL, Prisma, Drizzle, Knex, Kysely, Spring Data), and a URL in the app's compose `environment`, or in the `spring.datasource.url` of the application built from its folder, has that service as its host |
 
 `depends_on`, queues and people are not facts: an arrow for them is proven by its cited lines (`text`). Details in

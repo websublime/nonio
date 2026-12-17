@@ -41,7 +41,7 @@ export function c4Element(node: { kind: string; name: string; evidence: { file: 
 export const c4Caption = (e: C4Element) => (e.technology && e.type !== 'Person' ? `${e.type}: ${e.technology}` : e.type);
 
 /** Files that make a box a container: the manifests the checker reads as the code under their folder (D36). */
-const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'Dockerfile'];
+const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'Dockerfile'];
 
 /** One level down from a box on a C4 map: the map to make (or open) for it. */
 export type Zoom = { label: string; title: string; question: string; level?: 'containers' };

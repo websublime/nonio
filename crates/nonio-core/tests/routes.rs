@@ -267,7 +267,7 @@ fn go_and_rust_clients_reach_go_and_rust_routes() {
         ),
         (
             "svc/client.go",
-            "package main\n\nimport \"net/http\"\n\nfunc fetchOrder(id string) {\n\thttp.Get(\"http://localhost:8080/orders/\" + id)\n}\n\nfunc fetchItem() {\n\thttp.Get(\"http://localhost:3000/items/1\")\n}\n",
+            "package main\n\nimport \"net/http\"\n\nfunc fetchOrder(id string) {\n\thttp.Get(\"http://localhost:8080/orders/\" + id)\n}\n\nfunc fetchItem() {\n\thttp.Get(\"http://localhost:3000/items/1\")\n}\n\nfunc fetch(path string) {}\n\nfunc byName() {\n\tfetch(\"/orders/1\")\n}\n",
         ),
         ("Cargo.toml", "[package]\nname = \"items\"\n"),
         (
@@ -303,6 +303,7 @@ fn go_and_rust_clients_reach_go_and_rust_routes() {
         node("go-order", "svc/main.go#getOrder", "func getOrder"),
         node("go-fetch-order", "svc/client.go#fetchOrder", "func fetchOrder"),
         node("go-fetch-item", "svc/client.go#fetchItem", "func fetchItem"),
+        node("go-by-name", "svc/client.go#byName", "func byName"),
         node("rust-item", "src/main.rs#item", "async fn item"),
         node("rust-fetch-order", "src/client.rs#fetch_order", "pub async fn fetch_order"),
     ]);
@@ -311,6 +312,8 @@ fn go_and_rust_clients_reach_go_and_rust_routes() {
         edge("go-rust", "go-fetch-item", "rust-item", "svc/client.go", "items/1"),
         edge("rust-go", "rust-fetch-order", "go-order", "src/client.rs", "reqwest::get"),
         edge("wrong", "go-fetch-order", "rust-item", "svc/client.go", "orders/"),
+        // A Go function named `fetch` is not the browser's.
+        edge("by-name", "go-by-name", "go-order", "svc/client.go", "fetch(\"/orders/1\")"),
     ]);
     let scanner = nonio_scan::Scanner::new(dir.path(), sources.iter().map(|(p, _)| p.to_string()));
     let r = nonio_core::check(&load(&m), dir.path(), &scanner, &nonio_core::CheckOptions::default()).unwrap();
@@ -319,4 +322,5 @@ fn go_and_rust_clients_reach_go_and_rust_routes() {
         assert_eq!(r.edges[id].proof, Some(Proof::Fact), "{id}");
     }
     assert_eq!(r.edges["wrong"].status, Status::Unconfirmed, "{:?}", r.edges["wrong"]);
+    assert_eq!(r.edges["by-name"].status, Status::Unconfirmed, "{:?}", r.edges["by-name"]);
 }
