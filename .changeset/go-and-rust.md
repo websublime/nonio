@@ -10,4 +10,4 @@ prove, as it does for TypeScript, Java, Kotlin and Python.
 
 Calls are linked only where the code says which function is meant: through the package or module path, or through
 the type written for the value. Measured against the Go type checker and rust-analyzer on public repos, no call
-was linked to a wrong function. Routes and HTTP clients of Go and Rust are not read yet.
+was linked to a wrong function.
