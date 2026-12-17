@@ -172,4 +172,4 @@ rules, with every repo's routes read at once. See [Several roots](checker.md#sev
   level is out (D36).
 - An arrow from an app to a database in another repo's compose file isn't proven yet (D20).
 - A persistent C4 model kept across maps is later work (phase 11).
-- Routes in Python and Rust are not read yet, so a request to a Python or Rust app can't be a fact.
+- Routes in Python are not read yet, so a request to a Python app can't be a fact.

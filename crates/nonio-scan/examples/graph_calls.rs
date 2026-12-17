@@ -22,7 +22,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
             }
         } else {
             let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            if is_graph_file(&rel) || rel == "go.mod" || rel.ends_with("/go.mod") {
+            if is_graph_file(&rel) || rel == "go.mod" || rel.ends_with("/go.mod") || rel.ends_with("Cargo.toml") {
                 out.push(rel);
             }
         }

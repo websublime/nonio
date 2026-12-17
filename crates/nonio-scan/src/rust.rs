@@ -33,6 +33,8 @@ use tree_sitter::{Node, Parser, Tree};
 
 use crate::hash::{hash_text, squash};
 
+mod routes;
+
 pub(crate) fn is_rust_file(path: &str) -> bool {
     path.ends_with(".rs")
 }
@@ -1525,6 +1527,28 @@ pub(crate) fn rust_facts(texts: &[(String, Rc<str>)]) -> HashMap<String, FileFac
             }
         }
         out.insert(path.clone(), facts);
+    }
+    // A route is a fact of its handler's file (of the file that registers it when no function is named).
+    for (file, method, path, handler) in world.routes() {
+        let handler = handler.map(|f| (world.fns[f].file.clone(), world.fns[f].id.clone()));
+        let (file, handler) = match handler {
+            Some((file, id)) => (file, Some(id)),
+            None => (file, None),
+        };
+        let Some(facts) = out.get_mut(&file) else { continue };
+        let route = crate::routes::route_fact(&method, &path, &file, handler);
+        if facts.routes.iter().any(|r| r.id == route.id && r.handler == route.handler) {
+            continue;
+        }
+        let label = format!("{} {}", route.method, route.path);
+        facts.entries.push(EntryFact {
+            id: format!("entry:route:{label}"),
+            kind: EntryKind::Route,
+            file: file.clone(),
+            symbol: route.handler.clone(),
+            label,
+        });
+        facts.routes.push(route);
     }
     out
 }
